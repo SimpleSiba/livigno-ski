@@ -405,3 +405,5 @@ progress { width: 100%; height: 6px; margin-top: 10px; accent-color: var(--accen
 .lv-name { flex: 1; min-width: 0; }
 .lv-name small { display: block; color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lv-d { flex: none; color: var(--accent); font-variant-numeric: tabular-nums; }
+#btn-offline[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+body.offline-mode .search-pill::after { content: "Offline"; margin-left: auto; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }

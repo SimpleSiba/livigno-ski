@@ -42,7 +42,7 @@ function catOf(tg) {
   return null;
 }
 
-function toFeatures(json) {
+export function toFeatures(json) {
   const out = [];
   for (const e of json.elements || []) {
     const tg = e.tags || {};
@@ -92,8 +92,15 @@ function iconImage(cat) {
 
 export function createPoi({ map, sheet, body, onShow, onStatus }) {
   let features = [];
+  let localAt = 0;
   let me = null; // [lon, lat] from the locate control
-  try { features = JSON.parse(localStorage.getItem(KEY))?.features || []; } catch {}
+  try { const d = JSON.parse(localStorage.getItem(KEY)); features = d?.features || []; localAt = d?.at || 0; } catch {}
+  const offline = () => document.body.classList.contains('offline-mode');
+  // Bundled copy, rebuilt daily on GitHub: instant and works with no signal.
+  const bundled = fetch('data/livigno-poi.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => {
+    if (d?.features?.length && (!features.length || Date.parse(d.generated) > localAt)) { features = d.features; refresh(); }
+    return d;
+  });
   const shown = new Set(Object.keys(CATS));
 
   function ensureLayers() {
@@ -117,16 +124,24 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   if (map.isStyleLoaded()) ensureLayers();
 
   async function fetchLivigno() {
-    onStatus?.('Downloading huts, food & parks…');
-    const json = await overpass(LIVIGNO.bbox);
-    features = toFeatures(json);
-    try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), features })); } catch {}
-    refresh();
-    onStatus?.(null);
+    if (offline()) return features.length;
+    try {
+      const json = await overpass(LIVIGNO.bbox);
+      const fresh = toFeatures(json);
+      if (fresh.length) {
+        features = fresh;
+        localAt = Date.now();
+        try { localStorage.setItem(KEY, JSON.stringify({ at: localAt, features })); } catch {}
+        refresh();
+      }
+    } catch (err) {
+      await bundled;
+      if (!features.length) throw err;
+    }
     return features.length;
   }
-  // First visit (online): get the places right away.
-  if (!features.length && navigator.onLine) fetchLivigno().catch(() => onStatus?.(null));
+  // First visit with no bundled copy yet: ask OpenStreetMap directly.
+  bundled.then((d) => { if (!d && !features.length && navigator.onLine && !offline()) fetchLivigno().catch(() => {}); });
 
   const dist = (f) => (me ? haversine(me, f.geometry.coordinates) : null);
   const fmtD = (m) => (m == null ? '' : m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);

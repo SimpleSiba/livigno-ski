@@ -71,7 +71,7 @@ function osmProps(tags, convention, id) {
   };
 }
 
-function osmToFeatures(json, conventionAt) {
+export function osmToFeatures(json, conventionAt) {
   const out = [];
   const byWay = new Map();
   for (const w of json.elements.filter((e) => e.type === 'way' && e.geometry)) {

@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell, resort packs and every map tile it has
 // seen, so the map keeps working where the mountain has no signal.
-const VERSION = 'lv1';
+const VERSION = 'lv2';
 const SHELL = `fl-shell-${VERSION}`;
 const DATA = 'fl-data';
 const TILES = 'fl-tiles';
@@ -17,6 +17,19 @@ const SHELL_FILES = [
   'data/resorts.json', 'data/skiareas.json', 'icons/icon.svg', 'icons/icon-192.png',
 ];
 
+const LIVIGNO_FILES = ['data/packs/livigno.json', 'data/livigno-poi.json'];
+
+// Offline mode (set from the app): answer from cache only, never wait on the network.
+let offlineMode = null;
+async function isOffline() {
+  if (offlineMode === null) {
+    const r = await caches.match('lv-flag-offline', { cacheName: 'fl-flags' });
+    offlineMode = !!r && (await r.text()) === '1';
+  }
+  return offlineMode;
+}
+const noNet = () => new Response('', { status: 504, statusText: 'Offline mode' });
+
 const TILE_HOSTS = [
   'tiles.mapterhorn.com', 'server.arcgisonline.com', 'tile.opentopomap.org',
   'tiles.openfreemap.org', 'overpass-api.de', 'maps.mail.ru', 'overpass.private.coffee',
@@ -25,7 +38,13 @@ const TILE_HOSTS = [
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' skips the browser's HTTP cache, so a deploy is picked up whole.
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then(async (c) => {
+    await c.addAll(SHELL_FILES.map((u) => new Request(u, { cache: 'reload' })));
+    // Livigno data is built by a GitHub Action, so it may not exist yet.
+    for (const u of LIVIGNO_FILES) {
+      try { const res = await fetch(new Request(u, { cache: 'reload' })); if (res.ok) await (await caches.open(u.includes('/packs/') ? DATA : SHELL)).put(u, res); } catch {}
+    }
+  }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -50,6 +69,7 @@ function trimSoon() {
 async function tile(req) {
   const hit = (await caches.match(req, { cacheName: OFFLINE, ignoreVary: true })) || (await caches.match(req, { cacheName: TILES, ignoreVary: true }));
   if (hit) return hit;
+  if (await isOffline()) return noNet();
   const res = await fetch(req);
   if (res.ok || (res.status === 404 && req.url.includes('mapterhorn'))) {
     const copy = res.clone();
@@ -62,6 +82,7 @@ async function tile(req) {
 async function shell(req, cacheName) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(req, { ignoreSearch: true });
+  if (await isOffline()) return hit || (await caches.match(req, { ignoreSearch: true })) || noNet();
   const net = fetch(req).then((res) => {
     if (res.ok) cache.put(req, res.clone());
     return res;
@@ -79,8 +100,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (req.mode === 'navigate') {
-      // Pages: network first so a deploy shows up on the next visit.
-      e.respondWith(fetch(req).then((res) => {
+      // Pages: network first so a deploy shows up on the next visit (cache only in offline mode).
+      e.respondWith(isOffline().then((off) => (off ? caches.match('index.html', { cacheName: SHELL }) : Promise.reject())).then((r) => r || Promise.reject()).catch(() => fetch(req).then((res) => {
         caches.open(SHELL).then((c) => c.put('index.html', res.clone()));
         return res;
       }).catch(() => caches.match('index.html', { cacheName: SHELL })));
@@ -92,10 +113,16 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (TILE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))) e.respondWith(tile(req));
+  else if (offlineMode) e.respondWith(noNet());
 });
 
 // "Save this area": fetch a list of URLs into the offline cache, six at a time.
 self.addEventListener('message', (e) => {
+  if (e.data?.type === 'offline-mode') {
+    offlineMode = !!e.data.on;
+    e.waitUntil(caches.open('fl-flags').then((c) => c.put('lv-flag-offline', new Response(offlineMode ? '1' : '0'))));
+    return;
+  }
   if (e.data?.type !== 'save') return;
   const port = e.ports[0];
   const urls = e.data.urls;

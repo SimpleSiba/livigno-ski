@@ -239,6 +239,7 @@ $('#btn-near').addEventListener('click', () => {
 });
 poi.onPack(async (msg) => {
   const say = (s) => msg && (msg.textContent = s);
+  if (document.body.classList.contains('offline-mode')) { say('Turn off offline mode (✈ button) first, on Wi-Fi.'); return; }
   try {
     say('1/3 Huts, food & parks…');
     const n = await poi.fetchLivigno();
@@ -252,6 +253,25 @@ poi.onPack(async (msg) => {
     say(navigator.serviceWorker?.controller ? `Failed (${err.message || err}). Check internet and try again.` : 'Close and reopen the app once, then try again.');
   }
 });
+
+// Offline mode: use only what's saved on the phone. On a weak mountain signal
+// this stops the map waiting on requests that will never finish.
+const btnOff = $('#btn-offline');
+function setOffline(on, announce) {
+  document.body.classList.toggle('offline-mode', on);
+  btnOff.setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem('lv.offline', on ? '1' : '0'); } catch {}
+  navigator.serviceWorker?.controller?.postMessage({ type: 'offline-mode', on });
+  if (announce) {
+    showStatus(on ? 'Offline mode: saved data only' : 'Online mode');
+    setTimeout(() => showStatus(null), 2500);
+  }
+}
+let offlineOn = false;
+try { offlineOn = localStorage.getItem('lv.offline') === '1'; } catch {}
+setOffline(offlineOn, false);
+navigator.serviceWorker?.addEventListener('controllerchange', () => setOffline(document.body.classList.contains('offline-mode'), false));
+btnOff.addEventListener('click', () => setOffline(!document.body.classList.contains('offline-mode'), true));
 
 // ---- Map clicks ---------------------------------------------------------------------
 
