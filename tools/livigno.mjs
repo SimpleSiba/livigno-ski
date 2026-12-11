@@ -5,7 +5,7 @@
 // and adds Livigno to data/resorts.json so the app uses the pack.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { osmToFeatures } from '../js/pistes.js';
-import { toFeatures, LIVIGNO } from '../js/poi.js';
+import { toFeatures, LIVIGNO, PARKS } from '../js/poi.js';
 
 const EPS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const [w, s, e, n] = LIVIGNO.bbox;
@@ -38,6 +38,46 @@ const piste = await overpass(`[out:json][timeout:120][bbox:${BB}];(way["piste:ty
 const runs = osmToFeatures(piste, () => 'europe').map(round5);
 const poiJson = await overpass(`[out:json][timeout:120][bbox:${BB}];(nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten|toilets|first_aid|doctors|clinic|pharmacy|hospital|bus_station)$"];nwr["tourism"~"^(alpine_hut|wilderness_hut)$"];nwr["piste:type"="snow_park"];nwr["emergency"~"^(first_aid|defibrillator|ambulance_station)$"];node["highway"="bus_stop"];nwr["shop"~"^(ski|sports)$"];);out center tags;`);
 const poi = toFeatures(poiJson);
+// Nearest lift for every place; parks also get their outline and are tied to
+// Livigno's official park list by the lift they sit next to.
+const K = Math.cos((46.5 * Math.PI) / 180);
+function segDist(p, a, b) {
+  const [ax, ay, bx, by, px, py] = [a[0] * K, a[1], b[0] * K, b[1], p[0] * K, p[1]];
+  const dx = bx - ax, dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy) * 111320;
+}
+const lineDist = (p, cs) => Math.min(...cs.slice(1).map((c, i) => segDist(p, cs[i], c)));
+const lifts = runs.filter((f) => f.properties.kind === 'lift' && f.geometry.type === 'LineString').map((f) => ({
+  f, name: f.properties.name, ref: f.properties.ref || (f.properties.name || '').match(/\(([\w]+)\)\s*$/)?.[1],
+}));
+for (const f of poi) {
+  const p = f.properties;
+  let best = null;
+  for (const l of lifts) {
+    const d = lineDist(f.geometry.coordinates, l.f.geometry.coordinates);
+    if (!best || d < best.d) best = { d, l };
+  }
+  if (best && best.d < 700) Object.assign(p, { lift: best.l.name || `Lift ${best.l.ref}`, liftRef: best.l.ref, liftM: Math.round(best.d) });
+  if (p.cat !== 'park') continue;
+  const shape = runs.find((r) => r.properties.osm === p.id);
+  if (shape) p.shape = shape.geometry;
+  if (best && best.d < 400) {
+    p.liftLine = best.l.f.geometry.coordinates;
+    const k = PARKS.find((x) => x.lifts.includes(best.l.ref));
+    if (k) p.park = k.id;
+  }
+}
+// Official parks with no outline in OpenStreetMap: pin them beside their lift.
+for (const k of PARKS) {
+  if (poi.some((f) => f.properties.park === k.id)) continue;
+  const l = lifts.find((x) => k.lifts.includes(x.ref));
+  if (!l) continue;
+  const cs = l.f.geometry.coordinates, a = cs[0], b = cs[cs.length - 1];
+  poi.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [+((a[0] + b[0]) / 2).toFixed(5), +((a[1] + b[1]) / 2).toFixed(5)] },
+    properties: { cat: 'park', name: k.name, id: `park/${k.id}`, kind: 'snow park', park: k.id, approx: true, lift: l.name, liftRef: l.ref, liftM: 0, liftLine: cs } });
+}
+
 if (runs.length < 50) throw new Error(`only ${runs.length} runs/lifts, refusing to write`);
 
 const generated = new Date().toISOString().slice(0, 10);

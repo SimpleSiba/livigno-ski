@@ -22,11 +22,17 @@ export const CATS = {
 };
 
 // Livigno's parks, from skipasslivigno.com and mottolino.com (checked 11 Dec 2026).
+// `lifts` ties each to the OpenStreetMap park next to those lifts (tools/livigno.mjs).
 export const PARKS = [
-  { name: 'Oakley Flow Park', side: 'Mottolino', lift: 'Lift 2 · Planon', note: 'Boardercross-style flow line with freestyle features, all levels. 9:30–15:30. Food nearby: Camanel di Planon.' },
-  { name: 'Snowpark Amerikan', side: '', lift: 'Lift 10', note: 'Smaller park.' },
-  { name: 'Snowpark The Beach', side: 'Carosello 3000 (top)', lift: 'Lifts 12 / 13', note: 'Smaller park at the top of Carosello.' },
-  { name: 'Mottolino Snowpark (Trepalle)', side: 'Mottolino', lift: '', note: 'Closed since the end of the 2025–26 season (became the Olympic park). Ignore old 60-feature descriptions.' },
+  { id: 'flow', name: 'Oakley Flow Park', side: 'Mottolino', lifts: ['2'], hours: '9:30–15:30', level: 'All levels', phone: '+39 0342 970025',
+    about: 'One continuous run that mixes a boardercross-style flow line with freestyle features: turns, rollers and jumps, so you can ride it without stopping.', food: 'Camanel di Planon' },
+  { id: 'amerikan', name: 'Snowpark Amerikan', side: 'Carosello side', lifts: ['10'], hours: '9:00–17:00', level: 'Beginners', phone: '+39 328 5631593',
+    about: 'A park for beginners: more than 15 small jumps, rails and boxes to try first tricks safely.' },
+  { id: 'beach', name: 'Snowpark The Beach', side: 'Carosello 3000, ~3000 m', lifts: ['13', '12'], hours: '9:00–17:00', level: 'Kids, Easy and Medium lines', phone: '+39 0342 996152',
+    about: 'About 300 m long, straight off the top of the Carosello 3000 gondola. Kids line (tunnel, easy features), Easy line (kickers, small jumps) and Medium line (harder rails, bigger jumps). Lap it on lift 13 Baby Lac Salin.', food: 'Carosello 3000' },
+  { id: 'yepi', name: 'Yepi area', side: 'Mottolino', lifts: ['7'], level: 'Kids', about: "Mottolino's fun area for kids, on the Yepi lift." },
+  { id: 'old', name: 'Former Mottolino Snowpark', side: 'Mottolino, Trepalle', lifts: ['8'], closed: true,
+    about: 'Closed since the end of the 2025–26 season: the site became the Olympic park. Old descriptions of a 60-feature park are out of date.' },
 ];
 
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -121,6 +127,12 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   function ensureLayers() {
     for (const cat of Object.keys(CATS)) if (!map.hasImage(`poi-${cat}`)) map.addImage(`poi-${cat}`, iconImage(cat), { pixelRatio: 2 });
     if (!map.getSource('poi')) map.addSource('poi', { type: 'geojson', data: data() });
+    if (!map.getSource('poi-hl')) map.addSource('poi-hl', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    if (!map.getLayer('poi-hl-fill')) {
+      map.addLayer({ id: 'poi-hl-fill', type: 'fill', source: 'poi-hl', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#ffd43b', 'fill-opacity': 0.3 } });
+      map.addLayer({ id: 'poi-hl-line', type: 'line', source: 'poi-hl', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['match', ['get', 'k'], 'lift', '#ffffff', '#ffd43b'], 'line-width': ['match', ['get', 'k'], 'lift', 3, 4], 'line-dasharray': ['match', ['get', 'k'], 'lift', ['literal', [2, 1]], ['literal', [1, 0]]] } });
+    }
     if (!map.getLayer('poi')) {
       map.addLayer({
         id: 'poi', type: 'symbol', source: 'poi', minzoom: ZOOM[mode] || 13,
@@ -175,27 +187,72 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     sheet.hidden = false;
   }
 
-  function show(p, coords) {
+  // Highlight a park's outline and its lift, then frame them in 3D.
+  function highlight(p) {
+    const fs = [];
+    if (p.shape) fs.push({ type: 'Feature', properties: { k: 'park' }, geometry: p.shape });
+    if (p.liftLine) fs.push({ type: 'Feature', properties: { k: 'lift' }, geometry: { type: 'LineString', coordinates: p.liftLine } });
+    map.getSource('poi-hl')?.setData({ type: 'FeatureCollection', features: fs });
+    return fs;
+  }
+  function frame(p, coords) {
+    const pts = [coords];
+    const walk = (c) => (typeof c[0] === 'number' ? pts.push(c) : c.forEach(walk));
+    if (p.shape) walk(p.shape.coordinates);
+    if (p.liftLine) walk(p.liftLine);
+    const lon = pts.map((c) => c[0]), lat = pts.map((c) => c[1]);
+    map.fitBounds([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]],
+      { padding: { top: 90, bottom: Math.round(innerHeight * 0.45), left: 40, right: 80 }, pitch: 55, maxZoom: 17, duration: 1400 });
+  }
+  const full = (p) => features.find((f) => f.properties.id === p.id);
+
+  function show(p0, coords) {
+    const f = full(p0);
+    const p = f ? f.properties : p0;
+    coords = f ? f.geometry.coordinates : coords;
     const c = CATS[p.cat];
+    const k = p.cat === 'park' ? PARKS.find((x) => x.id === p.park) : null;
+    const generic = /^(snowpark|snow park)$/i.test(p.name || '');
+    const title = k ? k.name : p.cat === 'park' && generic && p.lift ? `Snowpark by ${p.lift}` : p.name;
     const d = me && coords ? fmtD(haversine(me, coords)) : '';
     const rows = [
-      ['Type', String(p.kind).replace(/_/g, ' ')], ['Distance', d], ['Hours', p.hours], ['Cuisine', p.cuisine && p.cuisine.replace(/;/g, ', ')],
+      ['Status', k?.closed ? 'Closed this season' : k ? `Open ${k.hours || ''}`.trim() : ''],
+      ['Level', k?.level], ['Where', k?.side], ['Food', k?.food],
+      ['Type', p.cat === 'park' ? '' : String(p.kind).replace(/_/g, ' ')], ['Distance', d],
+      ['Nearest lift', p.lift && (p.liftM > 15 ? `${p.lift} · ${fmtD(p.liftM)}` : p.lift)],
+      ['Hours', k ? '' : p.hours], ['Cuisine', p.cuisine && p.cuisine.replace(/;/g, ', ')],
       ['Altitude', p.ele && `${p.ele} m`], ['Beds', p.beds], ['Info', p.desc],
     ].filter((r) => r[1]);
+    const phone = k?.phone || p.phone;
+    const note = p.cat !== 'park' ? '' : k?.closed ? '' : k ? (p.approx ? `<p class="muted">Not outlined in OpenStreetMap: the pin sits beside lift ${esc(p.liftRef)}.</p>` : '')
+      : '<p class="lv-warn">Not on Livigno\'s official park list this season, so it may not be open.</p>';
     open(`<div class="lv">
-      <div class="lv-kicker" style="color:${c.color}">${c.emoji} ${esc(c.label)}</div>
-      <h2>${esc(p.name)}</h2>
-      <dl class="lv-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-      <div class="lv-links">${p.phone ? `<a class="btn" href="tel:${esc(String(p.phone).replace(/\s/g, ''))}">Call ${esc(p.phone)}</a>` : ''}
+      <div class="lv-kicker" style="color:${c.color}">${c.emoji} ${esc(c.label.replace(/s$/, ''))}${k?.closed ? ' · <span class="lv-closed">Closed</span>' : ''}</div>
+      <h2>${esc(title)}</h2>
+      ${k?.about ? `<p>${esc(k.about)}</p>` : ''}${note}
+      <dl class="lv-dl">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <div class="lv-links">${p.cat === 'park' && (p.shape || p.liftLine) ? '<button type="button" class="btn primary" id="lv-frame">Show park on map</button>' : ''}
+      ${phone ? `<a class="btn" href="tel:${esc(String(phone).replace(/\s/g, ''))}">Call ${esc(phone)}</a>` : ''}
       ${p.web ? `<a class="btn" href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : ''}
       ${coords ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${coords[1]},${coords[0]}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>
-      ${p.cat === 'park' ? parksHtml() : ''}
-      <p class="lv-src">Data: OpenStreetMap contributors. Hours may be out of date.</p></div>`);
+      ${p.cat === 'park' ? `<details class="lv-more"><summary>All Livigno parks</summary>${parksHtml()}</details>` : ''}
+      <p class="lv-src">${k ? 'Park details: skipasslivigno.com / mottolino.com, checked 11 Dec 2026. ' : ''}Map data: OpenStreetMap contributors. Hours may be out of date.</p></div>`);
+    highlight(p);
+    body.querySelector('#lv-frame')?.addEventListener('click', () => frame(p, coords));
+    bindParks();
   }
 
   function parksHtml() {
-    return `<h3>Livigno parks this season</h3>${PARKS.map((k) => `<div class="lv-park"><strong>${esc(k.name)}</strong><span class="muted">${esc([k.side, k.lift].filter(Boolean).join(' · '))}</span><p>${esc(k.note)}</p></div>`).join('')}
-      <p class="lv-src">From skipasslivigno.com / mottolino.com, checked 11 Dec 2026. Check the park status in the Skipassion app on the day.</p>`;
+    return PARKS.map((k) => `<button type="button" class="lv-park" data-park="${k.id}"><strong>${esc(k.name)}${k.closed ? ' <span class="lv-closed">Closed</span>' : ''}</strong><span class="muted">${esc([k.side, `lift ${k.lifts.join(' / ')}`, k.hours].filter(Boolean).join(' · '))}</span></button>`).join('')
+      + '<p class="lv-src">From skipasslivigno.com / mottolino.com, checked 11 Dec 2026. Check park status in the Skipassion app on the day.</p>';
+  }
+  function bindParks() {
+    body.querySelectorAll('[data-park]').forEach((b) => b.addEventListener('click', () => {
+      const f = features.find((x) => x.properties.park === b.dataset.park);
+      if (!f) return;
+      show(f.properties, f.geometry.coordinates);
+      frame(f.properties, f.geometry.coordinates);
+    }));
   }
 
   // Ask the phone for a fix when the list opens (GPS works with no signal).
@@ -209,6 +266,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
 
   function showNear() {
     locate();
+    highlight({});
     const list = features.filter((f) => filter === 'all' || f.properties.cat === filter)
       .map((f) => ({ f, d: dist(f) }))
       .sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12) || a.f.properties.name.localeCompare(b.f.properties.name))
@@ -219,13 +277,14 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
       ${me ? '' : '<p class="muted">Finding your location to sort by distance…</p>'}
       <div class="lv-seg" role="radiogroup" aria-label="Icons on the map"><span>Icons on map</span>${[['off', 'Hide'], ['near', 'Close up'], ['far', 'Also far']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${mode === k}" data-m="${k}">${l}</button>`).join('')}</div>
       <div class="lv-chips">${chips.map(([k, e, l]) => `<button type="button" class="lv-chip${filter === k ? ' on' : ''}" data-f="${k}">${e} ${esc(l)}</button>`).join('')}</div>
-      ${filter === 'park' ? parksHtml() : ''}
+      ${filter === 'park' ? `<h3>Official parks</h3>${parksHtml()}` : ''}
       ${list.length ? `<ul class="lv-list">${list.map(({ f, d }, i) => `<li><button type="button" data-i="${i}"><span class="lv-ic" style="background:${CATS[f.properties.cat].color}">${CATS[f.properties.cat].emoji}</span><span class="lv-name">${esc(f.properties.name)}<small>${esc(String(f.properties.kind).replace(/_/g, ' '))}${f.properties.hours ? ` · ${esc(f.properties.hours)}` : ''}</small></span><span class="lv-d">${fmtD(d)}</span></button></li>`).join('')}</ul>`
         : `<p class="muted">${features.length ? 'Nothing in this category.' : 'No places yet. Connect to the internet and tap “Get Livigno offline”.'}</p>`}
       <div class="lv-links"><button type="button" class="btn primary" id="lv-pack">⬇ Get Livigno offline</button></div>
       <p id="lv-pack-msg" class="muted"></p>
       <p class="lv-src">Places: OpenStreetMap contributors · ${features.length} saved on this phone.</p></div>`);
     body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { setFilter(b.dataset.f); showNear(); }));
+    bindParks();
     body.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); showNear(); }));
     body.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
       const f = list[+b.dataset.i].f;
