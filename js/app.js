@@ -12,7 +12,7 @@ import { sunPosition, sunTimes } from './sun.js';
 import { t, setLang, defaultLang, translatePage, getLang } from './i18n.js';
 import * as fmt from './format.js';
 import * as offline from './offline.js';
-import { createPoi, LIVIGNO } from './poi.js';
+import { createPoi, LIVIGNO, CATS } from './poi.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -538,13 +538,36 @@ async function renderSearch() {
   const q = fold($('#search-input').value.trim());
   const out = $('#search-results');
   const my = ++searchToken;
+  const favRow = (f, i, list) => `<li><button type="button" class="lv-favrow" data-fav="${list}:${i}"><span class="lv-ic" style="background:${CATS[f.cat]?.color || '#2b6cb0'}">${CATS[f.cat]?.emoji || '⭐'}</span><span class="lv-name">${esc(f.name)}</span>${list === 'f' ? `<span class="lv-x" data-del="${i}" aria-label="Remove">✕</span>` : ''}</button></li>`;
+  const favs = poi.favList();
+  const bindFavs = (lists) => {
+    out.querySelectorAll('[data-fav]').forEach((b) => b.addEventListener('click', (ev) => {
+      const [l, i] = b.dataset.fav.split(':');
+      if (ev.target.dataset.del != null) { poi.toggleFav(favs[+i]); renderSearch(); return; }
+      closeSheets();
+      poi.goTo(lists[l][+i]);
+    }));
+    out.querySelector('#lv-savespot')?.addEventListener('click', () => {
+      const c = map.getCenter();
+      const name = window.prompt('Name this spot', 'My spot');
+      if (name === null) return;
+      poi.toggleFav({ id: `spot/${Date.now()}`, name: name || 'My spot', c: [+c.lng.toFixed(5), +c.lat.toFixed(5)], cat: 'spot' });
+      renderSearch();
+    });
+  };
+  const favBlock = `<h3>⭐ Favourites</h3>${favs.length ? `<ul class="lv-favs">${favs.map((f, i) => favRow(f, i, 'f')).join('')}</ul>` : '<p class="muted small">Tap ☆ Favourite on a hut, park or place to add it here.</p>'}
+    <button type="button" class="btn ghost" id="lv-savespot">⭐ Save the map centre as a favourite</button>`;
   if (!q) {
-    out.innerHTML = GROUPS.map((g) => {
+    out.innerHTML = favBlock + GROUPS.map((g) => {
       const list = resorts.filter((r) => r.group === g);
       return list.length ? `<h3>${t(`group.${g}`)}</h3><ul>${list.map(resortRow).join('')}</ul>` : '';
     }).join('');
+    bindFavs({ f: favs });
     return;
   }
+  // Livigno places and favourites matching the words come first.
+  const placeHits = poi.search($('#search-input').value.trim());
+  const favHits = favs.filter((f) => fold(f.name).includes(q));
   await indexReady;
   if (my !== searchToken) return;
   const words = q.split(/\s+/);
@@ -559,11 +582,14 @@ async function renderSearch() {
     scored.push([score, i]);
   }
   scored.sort((a, b) => b[0] - a[0]);
-  out.innerHTML = `${packs.length ? `<h3>${t('search.packs')}</h3><ul>${packs.map(resortRow).join('')}</ul>` : ''}
+  out.innerHTML = `${favHits.length ? `<h3>⭐ Favourites</h3><ul class="lv-favs">${favHits.map((f, i) => favRow(f, i, 'h')).join('')}</ul>` : ''}
+    ${placeHits.length ? `<h3>Livigno places</h3><ul class="lv-favs">${placeHits.map((f, i) => favRow(f, i, 'p')).join('')}</ul>` : ''}
+    ${packs.length ? `<h3>${t('search.packs')}</h3><ul>${packs.map(resortRow).join('')}</ul>` : ''}
     <h3>${t('search.results')}</h3>
     ${scored.length ? `<ul>${scored.slice(0, 40).map(([, i]) => areaRow(index[i], i)).join('')}</ul>` : `<p class="muted small">${t('search.none')}</p>`}
     <button type="button" class="btn ghost" id="search-places"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg>${esc(t('search.places', { q: $('#search-input').value.trim() }))}</button>
     <ul id="place-results"></ul>`;
+  bindFavs({ h: favHits, p: placeHits });
 }
 
 $('#search-input').addEventListener('input', renderSearch);

@@ -2,9 +2,9 @@
 const STRINGS = {
   en: {
     'app.name': 'Fall Line',
-    'search.placeholder': 'Search ski areas',
-    'search.title': 'Ski areas',
-    'search.input': 'Resort, region or country',
+    'search.placeholder': 'Search huts, parks, favourites',
+    'search.title': 'Search',
+    'search.input': 'Hut, park, favourite or ski area',
     'search.packs': 'Offline packs',
     'search.results': 'Ski areas',
     'search.places': 'Search places for “{q}”',

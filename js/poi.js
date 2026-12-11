@@ -45,8 +45,10 @@ export const PARKS = [
   { id: 'beach', name: 'Snowpark The Beach', side: 'Carosello 3000, ~3000 m', lifts: ['13', '12'], hours: '9:00–17:00', level: 'Kids, Easy and Medium lines', phone: '+39 0342 996152',
     about: 'About 300 m long, straight off the top of the Carosello 3000 gondola. Kids line (tunnel, easy features), Easy line (kickers, small jumps) and Medium line (harder rails, bigger jumps). Lap it on lift 13 Baby Lac Salin.', food: 'Carosello 3000' },
   { id: 'yepi', name: 'Yepi area', side: 'Mottolino', lifts: ['7'], level: 'Kids', about: "Mottolino's fun area for kids, on the Yepi lift." },
-  { id: 'old', name: 'Former Mottolino Snowpark', side: 'Mottolino, Trepalle', lifts: ['8'], closed: true,
-    about: 'Closed since the end of the 2025–26 season: the site became the Olympic park. Old descriptions of a 60-feature park are out of date.' },
+  { id: 'twenty', name: 'Snowpark Twenty', side: 'Ski school area', lifts: ['20'], level: 'Beginners to intermediate',
+    about: 'About 200 m long with around 20 features, run by the Funny Twenty area.' },
+  { id: 'old', name: 'Olympic Livigno Snowpark', side: 'Mottolino, Trepalle', lifts: ['8', '26'], status: 'Not open yet: expected around Christmas 2026',
+    about: 'The former Mottolino Snowpark, rebuilt as the Olympic park. Sky TG24 (11 Dec 2026) says it should open to the public by Christmas. No airbag has been announced for it.' },
 ];
 
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -260,7 +262,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     const title = titleOf(p);
     const d = me && coords ? fmtD(haversine(me, coords)) : '';
     const rows = [
-      ['Status', k?.closed ? 'Closed this season' : ''], ['Hours', k?.hours || e?.hours],
+      ['Status', k?.closed ? 'Closed this season' : k?.status || ''], ['Hours', k?.hours || e?.hours],
       ['Level', k?.level], ['Where', k?.side || e?.side], ['Food', k?.food], ['Altitude', e && `${e.ele} m`],
       ['Type', p.cat === 'park' ? '' : String(p.kind).replace(/_/g, ' ')], ['Distance', d],
       ['Nearest lift', p.lift && (p.liftM > 15 ? `${p.lift} · ${fmtD(p.liftM)}` : p.lift)],
@@ -280,11 +282,16 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
       <div class="lv-links">${p.cat === 'park' && (p.shape || p.liftLine) ? '<button type="button" class="btn primary" id="lv-frame">Show park on map</button>' : ''}
       ${phone ? `<a class="btn" href="tel:${esc(String(phone).replace(/\s/g, ''))}">Call ${esc(phone)}</a>` : ''}
       ${p.web ? `<a class="btn" href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : ''}
+      ${coords ? `<button type="button" class="btn" id="lv-fav">${isFav(p.id) ? '★ Saved' : '☆ Favourite'}</button>` : ''}
       ${coords ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${coords[1]},${coords[0]}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>
       ${p.cat === 'park' ? `<details class="lv-more"><summary>All Livigno parks</summary>${parksHtml()}</details>` : ''}
       <p class="lv-src">${e ? 'Details: skipasslivigno.com, checked 11 Dec 2026. ' : ''}${k ? 'Park details: skipasslivigno.com / mottolino.com, checked 11 Dec 2026. ' : ''}Map data: OpenStreetMap contributors. Hours may be out of date.</p></div>`);
     highlight(p);
     body.querySelector('#lv-frame')?.addEventListener('click', () => frame(p, coords));
+    body.querySelector('#lv-fav')?.addEventListener('click', (ev) => {
+      toggleFav({ id: p.id, name: title, c: coords, cat: p.cat });
+      ev.currentTarget.textContent = isFav(p.id) ? '★ Saved' : '☆ Favourite';
+    });
     bindParks();
   }
 
@@ -351,8 +358,32 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     body.querySelector('#lv-pack').addEventListener('click', () => packHandler?.(body.querySelector('#lv-pack-msg')));
   }
 
+  // ---- Favourites ----
+  const FKEY = 'lv.favs';
+  const favList = () => { try { return JSON.parse(localStorage.getItem(FKEY)) || []; } catch { return []; } };
+  const favSave = (l) => { try { localStorage.setItem(FKEY, JSON.stringify(l)); } catch {} };
+  const isFav = (id) => favList().some((f) => f.id === id);
+  function toggleFav(item) {
+    const l = favList();
+    const i = l.findIndex((f) => f.id === item.id);
+    if (i >= 0) l.splice(i, 1); else l.unshift(item);
+    favSave(l);
+  }
+  function goTo(item) {
+    map.flyTo({ center: item.c, zoom: Math.max(map.getZoom(), 16), duration: 1200 });
+    const f = features.find((x) => x.properties.id === item.id);
+    if (f) show(f.properties, f.geometry.coordinates);
+  }
+  const search = (q) => {
+    const n = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const w = n(q);
+    return features.filter((f) => n(titleOf(f.properties)).includes(w)).slice(0, 12)
+      .map((f) => ({ id: f.properties.id, name: titleOf(f.properties), c: f.geometry.coordinates, cat: f.properties.cat }));
+  };
+
   let packHandler = null;
   return {
+    favList, toggleFav, goTo, search, isFav,
     showNear, show, fetchLivigno, parksHtml,
     setPosition: (lngLat) => (me = lngLat),
     onPack: (fn) => (packHandler = fn),
