@@ -280,11 +280,13 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
       <div class="lv-links">${p.cat === 'park' && (p.shape || p.liftLine) ? '<button type="button" class="btn primary" id="lv-frame">Show park on map</button>' : ''}
       ${phone ? `<a class="btn" href="tel:${esc(String(phone).replace(/\s/g, ''))}">Call ${esc(phone)}</a>` : ''}
       ${p.web ? `<a class="btn" href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : ''}
+      ${coords ? '<button type="button" class="btn primary" id="lv-route">🧭 Routes here</button>' : ''}
       ${coords ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${coords[1]},${coords[0]}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>
       ${p.cat === 'park' ? `<details class="lv-more"><summary>All Livigno parks</summary>${parksHtml()}</details>` : ''}
       <p class="lv-src">${e ? 'Details: skipasslivigno.com, checked 11 Dec 2026. ' : ''}${k ? 'Park details: skipasslivigno.com / mottolino.com, checked 11 Dec 2026. ' : ''}Map data: OpenStreetMap contributors. Hours may be out of date.</p></div>`);
     highlight(p);
     body.querySelector('#lv-frame')?.addEventListener('click', () => frame(p, coords));
+    body.querySelector('#lv-route')?.addEventListener('click', () => routeHandler?.({ name: title, kind: 'place', point: coords }));
     bindParks();
   }
 
@@ -352,7 +354,9 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   }
 
   let packHandler = null;
+  let routeHandler = null;
   return {
+    open, getMe: () => me, onRoute: (fn) => (routeHandler = fn), titleOf,
     showNear, show, fetchLivigno, parksHtml,
     setPosition: (lngLat) => (me = lngLat),
     onPack: (fn) => (packHandler = fn),
