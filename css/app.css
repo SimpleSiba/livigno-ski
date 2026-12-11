@@ -434,15 +434,3 @@ body.ski-mode .icon-btn { width: 48px; height: 48px; }
 .lv-state { font-size: 13px; margin: -4px 0 8px; }
 body.ski-mode .topbar { right: 88px; }
 .lv-ok { color: #69db7c; font-weight: 600; }
-.lv-route-btn { margin-top: 12px; width: 100%; }
-.lv-rcards { display: grid; gap: 8px; margin: 10px 0; }
-.lv-rcard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--raise); color: var(--ink); font: inherit; }
-.lv-rcard strong { font-size: 20px; }
-.lv-rcard span { color: var(--ink-2); font-size: 14px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.lv-rcard.on { border: 2px solid var(--accent); }
-.lv-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #fff; flex: none; }
-.lv-legs { list-style: none; margin: 0; padding: 0; }
-.lv-legs li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
-.lv-legs li > span { flex: 1; }
-.lv-legs small { display: block; color: var(--ink-2); font-size: 13px; }
-.lv-speed { min-width: 84px; text-align: center; }

@@ -13,7 +13,6 @@ import { t, setLang, defaultLang, translatePage, getLang } from './i18n.js';
 import * as fmt from './format.js';
 import * as offline from './offline.js';
 import { createPoi, LIVIGNO } from './poi.js';
-import { createRoutes } from './route.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -121,12 +120,11 @@ function showStatus(text) {
   status.hidden = !text;
 }
 
-const pisteListeners = [];
 const pistes = createPisteStore(map, {
   resorts,
   nearestConvention,
   ready: indexReady,
-  onChange: (all) => { sendOpenGround(all); pisteListeners.forEach((fn) => fn(all)); },
+  onChange: sendOpenGround,
   onStatus: (n) => showStatus(n > 0 ? t('status.pistes') : navigator.onLine ? '' : t('status.offline')),
 });
 
@@ -231,16 +229,9 @@ geolocate.on('error', (e) => e.code === 1 && showStatus(t('locate.denied')));
 
 const poi = createPoi({
   map, sheet: $('#sheet-info'), body: $('#info-body'),
-  onShow: () => { info.close(); showInfo(); routeBtn.hidden = true; },
+  onShow: () => { info.close(); showInfo(); },
   onStatus: (m) => showStatus(m),
 });
-const routeBtn = $('#lv-route-btn');
-const routes = createRoutes({
-  map, terrain, open: poi.open, getMe: poi.getMe,
-  onShow: () => { info.close(); showInfo(); routeBtn.hidden = true; },
-});
-pisteListeners.push((all) => routes.setFeatures(all));
-poi.onRoute((d) => routes.show(d));
 geolocate.on('geolocate', (e) => poi.setPosition([e.coords.longitude, e.coords.latitude]));
 $('#btn-near').addEventListener('click', () => {
   if (!$('#sheet-info').hidden && $('#info-body .lv')) { info.close(); return; }
@@ -322,19 +313,9 @@ map.on('click', (e) => {
     const tr = tracks.find((x) => x.id === hit.properties.id);
     if (tr) { showInfo(); info.showTrack(tr); return; }
   }
-  routeBtn.hidden = true;
   if (hit?.properties.fid) {
     const f = hit.properties.kind === 'run' ? pistes.trail(hit.properties.fid) : pistes.get(hit.properties.fid);
-    if (f) {
-      showInfo(); info.show(f);
-      const p = f.properties;
-      if (p.kind === 'run' || p.kind === 'lift') {
-        const cs = f.geometry.type === 'LineString' ? f.geometry.coordinates : f.geometry.coordinates[0];
-        routeBtn.hidden = false;
-        routeBtn.onclick = () => routes.show({ name: [p.ref, p.name].filter(Boolean).join(' ') || (p.kind === 'lift' ? 'this lift' : 'this run'), kind: p.kind, match: p.name ? { name: p.name, ref: p.ref } : null, point: cs[Math.floor(cs.length / 2)] });
-      }
-      return;
-    }
+    if (f) { showInfo(); info.show(f); return; }
   }
   showInfo();
   info.showPoint(e.lngLat);
