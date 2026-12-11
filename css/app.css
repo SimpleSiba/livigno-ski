@@ -446,3 +446,5 @@ body.ski-mode .topbar { right: 88px; }
 .lv-legs li > span { flex: 1; }
 .lv-legs small { display: block; color: var(--ink-2); font-size: 13px; }
 .lv-speed { min-width: 84px; text-align: center; }
+.lv-pin { font-size: 34px; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); cursor: grab; }
+body.picking .map { cursor: crosshair; }

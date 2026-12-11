@@ -24,7 +24,7 @@ class Heap {
   get size() { return this.a.length; }
 }
 
-export function createRoutes({ map, terrain, open, getMe, onShow }) {
+export function createRoutes({ map, terrain, open, getMe, onShow, maplibregl, onPick }) {
   let feats = [];
   let graph = null; // { nodes: Map key -> {c, out: [edge]}, ways }
   let building = null;
@@ -169,9 +169,11 @@ export function createRoutes({ map, terrain, open, getMe, onShow }) {
   async function plan(dest) {
     const g = await build();
     const me = getMe();
-    const startC = prefs.from === 'centre' || !me ? map.getCenter().toArray() : me;
+    if (prefs.from === 'pin' && !prefs.pin) return { error: 'Tap “📌 Pick on map”, then tap the map where you want to start.' };
+    if (prefs.from !== 'pin' && !me) return { error: 'No GPS location yet. Allow location, or use “📌 Pick on map”.' };
+    const startC = prefs.from === 'pin' ? prefs.pin : me;
     const startCands = g.near(startC, 300).filter(([, n]) => n.out.length).sort((a, b) => a[0] - b[0]);
-    if (!startCands.length) return { error: prefs.from === 'centre' || !me ? 'The map centre is not near a run or lift. Move the map so the centre is on the slopes.' : 'You are not near a run or lift (over 300 m away). Switch “From” to the map centre.' };
+    if (!startCands.length) return { error: prefs.from === 'pin' ? 'Your start pin is not near a run or lift. Drag it onto the slopes.' : 'You are not near a run or lift (over 300 m away). Use “📌 Pick on map” instead.' };
     const from = startCands[0][1];
     // Targets: a run's top end, a lift's bottom station, or anything within 150 m of a place.
     const targets = new Set();
@@ -239,7 +241,7 @@ export function createRoutes({ map, terrain, open, getMe, onShow }) {
   const DIFF = { 1: ['#1f9d4c', 'Green'], 2: ['#1d6ae5', 'Blue'], 3: ['#de2b2b', 'Red'], 4: ['#0d0f12', 'Black'], 5: ['#0d0f12', 'Black'], 6: ['#f08a00', 'Freeride'], 7: ['#f08a00', 'Freeride'] };
   let dest = null, result = null, chosen = 0, optsOpen = false;
 
-  async function show(d) {
+  let show = async function (d) {
     dest = d || dest;
     onShow?.();
     open(`<div class="lv lv-route"><div class="lv-kicker">🧭 Routes</div><h2>To ${esc(dest.name)}</h2>${controls()}<p class="muted">Finding routes…</p></div>`);
@@ -248,14 +250,14 @@ export function createRoutes({ map, terrain, open, getMe, onShow }) {
     result = await plan(dest);
     chosen = 0;
     render();
-  }
+  };
 
   function controls() {
     const seg = (label, k, opts) => `<div class="lv-seg"><span>${label}</span>${opts.map(([v, l]) => `<button type="button" role="radio" aria-checked="${String(prefs[k]) === String(v)}" data-pref="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
     const G = { fast: 'Fastest', fun: 'Most fun', lifts: 'Fewest lifts' };
     return seg('Best for', 'goal', [['fast', 'Fastest'], ['fun', 'Most fun'], ['lifts', 'Fewest lifts']])
-      + `<details class="lv-more"${optsOpen ? ' open' : ''}><summary>From ${prefs.from === 'centre' ? 'map centre' : 'me'} · up to ${LEVELS.find((l) => l[0] === prefs.max)?.[1]} · ${prefs.speed} km/h</summary>`
-      + seg('From', 'from', [['me', '📍 Me'], ['centre', '⌖ Map centre']])
+      + `<details class="lv-more"${optsOpen ? ' open' : ''}><summary>From ${prefs.from === 'pin' ? 'your pin' : 'me'} · up to ${LEVELS.find((l) => l[0] === prefs.max)?.[1]} · ${prefs.speed} km/h</summary>`
+      + `<div class="lv-seg"><span>From</span><button type="button" role="radio" aria-checked="${prefs.from !== 'pin'}" data-pref="from" data-v="me">📍 Me</button><button type="button" role="radio" aria-checked="${prefs.from === 'pin'}" id="lv-pick">📌 Pick on map</button></div>`
       + seg('Up to', 'max', LEVELS)
       + `<div class="lv-seg"><span>My speed</span><button type="button" data-speed="-5">−</button><strong class="lv-speed">${prefs.speed} km/h</strong><button type="button" data-speed="5">+</button></div></details>`;
   }
@@ -287,11 +289,42 @@ export function createRoutes({ map, terrain, open, getMe, onShow }) {
   function bind() {
     const b = document.querySelector('.lv-route');
     if (!b) return;
+    b.querySelector('#lv-pick')?.addEventListener('click', startPick);
     b.querySelector('details')?.addEventListener('toggle', (e) => (optsOpen = e.target.open));
     b.querySelectorAll('[data-pref]').forEach((x) => x.addEventListener('click', () => { prefs[x.dataset.pref] = x.dataset.v; savePrefs(); show(); }));
     b.querySelectorAll('[data-speed]').forEach((x) => x.addEventListener('click', () => { prefs.speed = Math.min(80, Math.max(10, prefs.speed + +x.dataset.speed)); savePrefs(); show(); }));
     b.querySelectorAll('[data-r]').forEach((x) => x.addEventListener('click', () => { chosen = +x.dataset.r; render(); }));
   }
 
-  return { setFeatures, show, clear, build };
+  // ---- Start pin ----
+  let picking = false, marker = null;
+  function placeMarker() {
+    if (!prefs.pin || prefs.from !== 'pin') { marker?.remove(); return; }
+    if (!marker) {
+      const el = document.createElement('div');
+      el.className = 'lv-pin';
+      el.textContent = '📌';
+      marker = new maplibregl.Marker({ element: el, draggable: true, anchor: 'bottom' });
+      marker.on('dragend', () => { prefs.pin = marker.getLngLat().toArray(); savePrefs(); show(); });
+    }
+    marker.setLngLat(prefs.pin).addTo(map);
+  }
+  function startPick() {
+    picking = true;
+    optsOpen = true;
+    onPick?.(true);
+  }
+  function pick(lngLat) {
+    picking = false;
+    onPick?.(false);
+    prefs.pin = [lngLat.lng, lngLat.lat];
+    prefs.from = 'pin';
+    savePrefs();
+    show();
+  }
+  const origShow = show;
+  show = async (d) => { await origShow(d); placeMarker(); };
+  const origClear = clear;
+
+  return { setFeatures, show: (d) => show(d), clear: () => { origClear(); marker?.remove(); }, build, isPicking: () => picking, pick };
 }

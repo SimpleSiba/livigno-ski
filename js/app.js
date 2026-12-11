@@ -236,8 +236,12 @@ const poi = createPoi({
 });
 const routeBtn = $('#lv-route-btn');
 const routes = createRoutes({
-  map, terrain, open: poi.open, getMe: poi.getMe,
+  map, terrain, open: poi.open, getMe: poi.getMe, maplibregl,
   onShow: () => { info.close(); showInfo(); routeBtn.hidden = true; },
+  onPick: (on) => {
+    document.body.classList.toggle('picking', on);
+    if (on) { info.close(); document.body.classList.remove('has-info'); showStatus('Tap the map where you want to start'); } else showStatus(null);
+  },
 });
 pisteListeners.push((all) => routes.setFeatures(all));
 poi.onRoute((d) => routes.show(d));
@@ -307,6 +311,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) retr
 
 map.on('click', (e) => {
   if (document.body.classList.contains('flying')) return;
+  if (routes.isPicking()) { routes.pick(e.lngLat); return; }
   if (!sheets.search.hidden || !sheets.layers.hidden) {
     closeSheets();
     return;
