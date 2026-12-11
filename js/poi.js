@@ -39,16 +39,21 @@ export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replac
 // `lifts` ties each to the OpenStreetMap park next to those lifts (tools/livigno.mjs).
 export const PARKS = [
   { id: 'flow', name: 'Oakley Flow Park', side: 'Mottolino', lifts: ['2'], hours: '9:30–15:30', level: 'All levels', phone: '+39 0342 970025',
-    about: 'One continuous run that mixes a boardercross-style flow line with freestyle features: turns, rollers and jumps, so you can ride it without stopping.', food: 'Camanel di Planon' },
+    about: 'One continuous run that mixes a boardercross-style flow line with freestyle features: kickers, rails and boxes, 4 quarter hips and 2 wall rides.', food: 'Camanel di Planon',
+    links: [['Photos (Oakley, Feb 2026)', 'https://oakley-media-hub.prezly.com/oakley-flowpark--outpost-lands-in-livigno'], ['Mottolino Flow Park page', 'https://www.mottolino.com/inverno/snow-fun/flow-park/']] },
   { id: 'amerikan', name: 'Snowpark Amerikan', side: 'Carosello side', lifts: ['10'], hours: '9:00–17:00', level: 'Beginners', phone: '+39 328 5631593',
-    about: 'A park for beginners: more than 15 small jumps, rails and boxes to try first tricks safely.' },
+    about: 'A park for beginners: more than 15 small jumps, rails and boxes to try first tricks safely.',
+    links: [['Photos', 'https://ita.travel/en/snowpark-livigno-604.htm'], ['Official page', 'https://www.skipasslivigno.com/en/snowpark/snowpark-amerikan/']] },
   { id: 'beach', name: 'Snowpark The Beach', side: 'Carosello 3000, ~3000 m', lifts: ['13', '12'], hours: '9:00–17:00', level: 'Kids, Easy and Medium lines', phone: '+39 0342 996152',
-    about: 'About 300 m long, straight off the top of the Carosello 3000 gondola. Kids line (tunnel, easy features), Easy line (kickers, small jumps) and Medium line (harder rails, bigger jumps). Lap it on lift 13 Baby Lac Salin.', food: 'Carosello 3000' },
+    about: 'About 300 m long, straight off the top of the Carosello 3000 gondola. Kids line (tunnel, easy features), Easy line (kickers, small jumps) and Medium line (harder rails, bigger jumps). Lap it on lift 13 Baby Lac Salin. Helmet required: free to borrow at the entrance.', food: 'Carosello 3000',
+    links: [['Photos and live status', 'https://www.carosello3000.com/en/winter/pistes-and-fun-parks/snowpark']] },
   { id: 'yepi', name: 'Yepi area', side: 'Mottolino', lifts: ['7'], level: 'Kids', about: "Mottolino's fun area for kids, on the Yepi lift." },
   { id: 'twenty', name: 'Snowpark Twenty', side: 'Ski school area', lifts: ['20'], level: 'Beginners to intermediate',
-    about: 'About 200 m long with around 20 features, run by the Funny Twenty area.' },
+    about: 'About 200 m long with around 20 features in S, M and L lines, run by the Funny Twenty area. Short, fast laps: good for repeating tricks.',
+    links: [['Video (2022)', 'https://www.skipasslivigno.com/en/news/the-best-snowparks-in-italy-are-in-livigno/'], ['Riders\' write-up (Feb 2026)', 'https://snowfreefam.com/en/blogs/academy-journal/camp-2025-livigno']] },
   { id: 'old', name: 'Olympic Livigno Snowpark', side: 'Mottolino, Trepalle', lifts: ['8', '26'], status: 'Not open yet: expected around Christmas 2026',
-    about: 'The former Mottolino Snowpark, rebuilt as the Olympic park. Sky TG24 (11 Dec 2026) says it should open to the public by Christmas. No airbag has been announced for it.' },
+    about: 'The former Mottolino Snowpark, rebuilt as the Olympic park. Sky TG24 (11 Dec 2026) says it should open to the public by Christmas. No airbag has been announced for it.',
+    links: [['Sky TG24 (11 Dec 2026)', 'https://tg24.sky.it/cronaca/video/2026/12/11/livigno-lo-snowpark-olimpico-verso-lapertura-entro-natale-1146809'], ['Mottolino snowpark page', 'https://www.mottolino.com/en/snowpark/']] },
 ];
 
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -275,7 +280,8 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     open(`<div class="lv">
       <div class="lv-kicker" style="color:${c.color}">${c.emoji} ${esc(c.label.replace(/s$/, ''))}${k?.closed ? ' · <span class="lv-closed">Closed</span>' : ''}</div>
       <h2>${esc(title)}</h2>
-      ${k?.about ? `<p>${esc(k.about)}</p>` : ''}${e ? `<p>${esc(e.note)}</p><p class="lv-ok">✓ On Skipass Livigno's list of places to eat on the slopes</p>` : ''}${note}
+      ${k?.about ? `<p>${esc(k.about)}</p>` : ''}
+      ${k?.links ? `<div class="lv-links lv-media">${k.links.map(([l, u]) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">▶ ${esc(l)}</a>`).join('')}</div>` : ''}${e ? `<p>${esc(e.note)}</p><p class="lv-ok">✓ On Skipass Livigno's list of places to eat on the slopes</p>` : ''}${note}
       ${p.cat === 'food' ? '<p class="muted">In town. From OpenStreetMap and not checked, so it may have closed or changed.</p>' : ''}
       ${p.cat === 'wc' || p.cat === 'aid' ? '<p class="muted">From OpenStreetMap, not checked.</p>' : ''}
       <dl class="lv-dl">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
