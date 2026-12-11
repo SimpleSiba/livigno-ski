@@ -20,7 +20,7 @@ const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(
 // ---- Settings -------------------------------------------------------------------
 
 const DEFAULTS = {
-  basemap: 'snow', overlay: 'slope', slopeMask: 0b1111111, aspectMask: 0b11111111,
+  basemap: 'snow', overlay: 'none', slopeMask: 0b1111111, aspectMask: 0b11111111,
   slopeOpacity: 0.6, aspectOpacity: 0.6, newSnowOpacity: 0.7, newSnowWindow: 'past',
   exaggeration: 1, pistes: true, labels: true, contours: true,
   recent: false, recentMode: 'photo', units: null, lang: null,

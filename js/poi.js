@@ -102,15 +102,31 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     return d;
   });
   const shown = new Set(Object.keys(CATS));
+  let filter = 'all';
+  // Map icons: off, near (zoomed in) or far (from the whole valley).
+  const ZOOM = { near: 13, far: 10 };
+  let mode = 'near';
+  try { mode = localStorage.getItem('lv.poiShow') || 'near'; } catch {}
+  function applyMode() {
+    if (!map.getLayer('poi')) return;
+    map.setLayoutProperty('poi', 'visibility', mode === 'off' ? 'none' : 'visible');
+    if (mode !== 'off') map.setLayerZoomRange('poi', ZOOM[mode], 24);
+  }
+  function setMode(m) {
+    mode = m;
+    try { localStorage.setItem('lv.poiShow', m); } catch {}
+    applyMode();
+  }
 
   function ensureLayers() {
     for (const cat of Object.keys(CATS)) if (!map.hasImage(`poi-${cat}`)) map.addImage(`poi-${cat}`, iconImage(cat), { pixelRatio: 2 });
     if (!map.getSource('poi')) map.addSource('poi', { type: 'geojson', data: data() });
     if (!map.getLayer('poi')) {
       map.addLayer({
-        id: 'poi', type: 'symbol', source: 'poi', minzoom: 11.5,
+        id: 'poi', type: 'symbol', source: 'poi', minzoom: ZOOM[mode] || 13,
         layout: {
-          'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 11.5, 0.6, 16, 1.1],
+          'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.45, 13, 0.75, 16, 1.1],
+          'symbol-sort-key': ['match', ['get', 'cat'], 'aid', 0, 'hut', 1, 'park', 2, 'food', 3, 'wc', 4, 5], visibility: mode === 'off' ? 'none' : 'visible',
           'text-field': ['step', ['zoom'], '', 15, ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 11,
           'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9,
         },
@@ -120,6 +136,13 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   }
   const data = () => ({ type: 'FeatureCollection', features: features.filter((f) => shown.has(f.properties.cat)) });
   const refresh = () => map.getSource('poi')?.setData(data());
+  // The list's category filter also filters the map icons.
+  function setFilter(f) {
+    filter = f;
+    shown.clear();
+    (f === 'all' ? Object.keys(CATS) : [f]).forEach((c) => shown.add(c));
+    refresh();
+  }
   map.on('styledata', () => { try { ensureLayers(); } catch {} });
   if (map.isStyleLoaded()) ensureLayers();
 
@@ -175,16 +198,26 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
       <p class="lv-src">From skipasslivigno.com / mottolino.com, checked 11 Dec 2026. Check the park status in the Skipassion app on the day.</p>`;
   }
 
-  let filter = 'all';
+  // Ask the phone for a fix when the list opens (GPS works with no signal).
+  function locate() {
+    navigator.geolocation?.getCurrentPosition((p) => {
+      const first = !me;
+      me = [p.coords.longitude, p.coords.latitude];
+      if (first && body.querySelector('.lv-near')) showNear();
+    }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+
   function showNear() {
+    locate();
     const list = features.filter((f) => filter === 'all' || f.properties.cat === filter)
       .map((f) => ({ f, d: dist(f) }))
       .sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12) || a.f.properties.name.localeCompare(b.f.properties.name))
       .slice(0, 60);
     const chips = [['all', '✦', 'All'], ...Object.entries(CATS).map(([k, v]) => [k, v.emoji, v.label])];
-    open(`<div class="lv">
+    open(`<div class="lv lv-near">
       <h2>${me ? 'Near me' : 'Places'}</h2>
-      ${me ? '' : '<p class="muted">Tap the locate button to sort by distance from you.</p>'}
+      ${me ? '' : '<p class="muted">Finding your location to sort by distance…</p>'}
+      <div class="lv-seg" role="radiogroup" aria-label="Icons on the map"><span>Icons on map</span>${[['off', 'Hide'], ['near', 'Close up'], ['far', 'Also far']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${mode === k}" data-m="${k}">${l}</button>`).join('')}</div>
       <div class="lv-chips">${chips.map(([k, e, l]) => `<button type="button" class="lv-chip${filter === k ? ' on' : ''}" data-f="${k}">${e} ${esc(l)}</button>`).join('')}</div>
       ${filter === 'park' ? parksHtml() : ''}
       ${list.length ? `<ul class="lv-list">${list.map(({ f, d }, i) => `<li><button type="button" data-i="${i}"><span class="lv-ic" style="background:${CATS[f.properties.cat].color}">${CATS[f.properties.cat].emoji}</span><span class="lv-name">${esc(f.properties.name)}<small>${esc(String(f.properties.kind).replace(/_/g, ' '))}${f.properties.hours ? ` · ${esc(f.properties.hours)}` : ''}</small></span><span class="lv-d">${fmtD(d)}</span></button></li>`).join('')}</ul>`
@@ -192,7 +225,8 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
       <div class="lv-links"><button type="button" class="btn primary" id="lv-pack">⬇ Get Livigno offline</button></div>
       <p id="lv-pack-msg" class="muted"></p>
       <p class="lv-src">Places: OpenStreetMap contributors · ${features.length} saved on this phone.</p></div>`);
-    body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; showNear(); }));
+    body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { setFilter(b.dataset.f); showNear(); }));
+    body.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); showNear(); }));
     body.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
       const f = list[+b.dataset.i].f;
       map.flyTo({ center: f.geometry.coordinates, zoom: 16, duration: 1200 });
