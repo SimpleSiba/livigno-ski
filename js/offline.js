@@ -49,6 +49,12 @@ export function plan(map, basemap, bbox) {
   if (basemap === 'satellite' || basemap === 'snow') add('satellite', 'satellite', 10, 16);
   if (basemap === 'topo') add('topo', 'topo', 10, 16);
   add('ofm', 'ofm', 8, 14);
+  // The vector map's description and the label fonts: without them the map
+  // never finishes loading with no signal.
+  urls.unshift('https://tiles.openfreemap.org/planet');
+  for (const f of ['Noto Sans Regular', 'Noto Sans Bold', 'Noto Sans Italic']) {
+    for (const r of ['0-255', '256-511']) urls.unshift(`https://tiles.openfreemap.org/fonts/${encodeURIComponent(f)}/${r}.pbf`);
+  }
   return { urls: urls.slice(0, MAX_TILES), mb: Math.round(kb / 1024), truncated: urls.length > MAX_TILES };
 }
 

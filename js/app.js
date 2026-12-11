@@ -646,7 +646,12 @@ window.addEventListener('online', () => showStatus(''));
 
 // ---- Start ---------------------------------------------------------------------------
 
-map.on('load', async () => {
+// Start once, on 'load' or, if a tile source can't answer with no signal,
+// as soon as the style itself is ready.
+let started = false;
+const start = async () => {
+  if (started) return;
+  started = true;
   // Start with the attribution folded away; it opens from its (i) button.
   document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
   mapLoaded = true;
@@ -655,7 +660,17 @@ map.on('load', async () => {
   tracks = await trackStore.all();
   drawTracks();
   addContours(map, maplibregl, settings).catch(() => {});
-});
+};
+map.on('load', start);
+map.once('style.load', () => setTimeout(() => { try { start(); } catch {} }, 4000));
+// A new version took over: reload once so it runs now, not on the next open.
+if (navigator.serviceWorker?.controller) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (sessionStorage.getItem('lv.reloaded')) return;
+    sessionStorage.setItem('lv.reloaded', '1');
+    location.reload();
+  });
+}
 syncPanel();
 renderLegend();
 if (!navigator.onLine) showStatus(t('status.offline'));

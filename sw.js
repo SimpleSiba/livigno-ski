@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell, resort packs and every map tile it has
 // seen, so the map keeps working where the mountain has no signal.
-const VERSION = 'lv2';
+const VERSION = 'lv3';
 const SHELL = `fl-shell-${VERSION}`;
 const DATA = 'fl-data';
 const TILES = 'fl-tiles';
@@ -78,6 +78,21 @@ async function tile(req) {
   return res;
 }
 
+async function page(req) {
+  const cached = () => caches.match('index.html', { cacheName: SHELL });
+  if (await isOffline()) return (await cached()) || fetch(req);
+  const net = fetch(req).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(SHELL).then((c) => c.put('index.html', copy)); }
+    return res;
+  });
+  const slow = new Promise((r) => setTimeout(r, 4000)).then(cached);
+  try {
+    return (await Promise.race([net, slow.then((r) => r || net)])) || (await cached());
+  } catch {
+    return (await cached()) || Response.error();
+  }
+}
+
 // App files: answer from cache at once and refresh it in the background.
 async function shell(req, cacheName) {
   const cache = await caches.open(cacheName);
@@ -100,11 +115,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (req.mode === 'navigate') {
-      // Pages: network first so a deploy shows up on the next visit (cache only in offline mode).
-      e.respondWith(isOffline().then((off) => (off ? caches.match('index.html', { cacheName: SHELL }) : Promise.reject())).then((r) => r || Promise.reject()).catch(() => fetch(req).then((res) => {
-        caches.open(SHELL).then((c) => c.put('index.html', res.clone()));
-        return res;
-      }).catch(() => caches.match('index.html', { cacheName: SHELL })));
+      // Pages: network first so a deploy shows up on the next visit; cache only in
+      // offline mode, and fall back to the cache after 4 s on a weak signal.
+      e.respondWith(page(req));
     } else if (url.pathname.includes('/data/packs/')) {
       e.respondWith(shell(req, DATA));
     } else {

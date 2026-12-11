@@ -108,9 +108,9 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     if (!map.getSource('poi')) map.addSource('poi', { type: 'geojson', data: data() });
     if (!map.getLayer('poi')) {
       map.addLayer({
-        id: 'poi', type: 'symbol', source: 'poi', minzoom: 12.5,
+        id: 'poi', type: 'symbol', source: 'poi', minzoom: 11.5,
         layout: {
-          'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.7, 16, 1.1],
+          'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 11.5, 0.6, 16, 1.1],
           'text-field': ['step', ['zoom'], '', 15, ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 11,
           'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9,
         },
