@@ -15,9 +15,12 @@ async function overpass(q) {
   for (let round = 0; round < 3; round++) {
     for (const ep of EPS) {
       try {
-        const res = await fetch(ep, { method: 'POST', body: new URLSearchParams({ data: q }) });
-        if (res.ok) return await res.json();
-        console.error(ep, res.status);
+        const res = await fetch(ep, { method: 'POST', body: new URLSearchParams({ data: q }), headers: { 'User-Agent': 'livigno-ski/1.0 (github.com/SimpleSiba/livigno-ski)' } });
+        const text = await res.text();
+        let json = null;
+        try { json = JSON.parse(text); } catch {}
+        if (res.ok && Array.isArray(json?.elements) && json.elements.length) return json;
+        console.error(ep, res.status, (json?.remark || text).slice(0, 200));
       } catch (err) { console.error(ep, err.message); }
     }
     await new Promise((r) => setTimeout(r, 20000));
