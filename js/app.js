@@ -80,7 +80,8 @@ window.fallline = { map };
 
 const scale = new maplibregl.ScaleControl({ unit: settings.units === 'ft' ? 'imperial' : 'metric' });
 map.addControl(scale, 'bottom-right');
-const geolocate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showAccuracyCircle: true });
+// maximumAge lets a fix from the last 30 s answer at once; GPS works with no signal.
+const geolocate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 }, trackUserLocation: true, showAccuracyCircle: true, fitBoundsOptions: { maxZoom: 15, duration: 600 } });
 map.addControl(geolocate, 'top-right');
 
 let saveViewTimer = 0;
@@ -222,8 +223,19 @@ map.on('pitch', syncCamera);
 syncCamera();
 btn3d.addEventListener('click', () => map.easeTo(map.getPitch() > 5 ? { pitch: 0, bearing: 0 } : { pitch: 62 }));
 $('#btn-north').addEventListener('click', () => map.easeTo({ bearing: 0 }));
-$('#btn-locate').addEventListener('click', () => geolocate.trigger());
-geolocate.on('error', (e) => e.code === 1 && showStatus(t('locate.denied')));
+// Locate: jump straight to the last fix, and only start tracking if it isn't on
+// already (pressing the control again would switch tracking off).
+let lastFix = null;
+geolocate.on('geolocate', (e) => { lastFix = { c: [e.coords.longitude, e.coords.latitude], t: Date.now() }; showStatus(null); });
+$('#btn-locate').addEventListener('click', () => {
+  const state = geolocate._watchState;
+  if (lastFix && Date.now() - lastFix.t < 120000) map.easeTo({ center: lastFix.c, zoom: Math.max(map.getZoom(), 14.5), duration: 500 });
+  else showStatus('Finding GPS…');
+  if (state !== 'ACTIVE_LOCK' && state !== 'BACKGROUND' && state !== 'WAITING_ACTIVE') geolocate.trigger();
+  else if (state === 'BACKGROUND') geolocate.trigger(); // back to following you
+});
+geolocate.on('error', () => setTimeout(() => showStatus(null), 6000));
+geolocate.on('error', (e) => showStatus(e.code === 1 ? t('locate.denied') : 'No GPS fix yet. Check Location is on; outdoors the first fix can take up to a minute.'));
 
 // ---- Livigno: places, parks, offline pack ---------------------------------------------
 
