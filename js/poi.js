@@ -30,7 +30,7 @@ export const EATS = [
   { name: 'Tea Berghütte', match: ['berghutte'], ele: 1990, hours: '9:00–17:00', phone: '+39 335 6497019', side: 'Mid-station of lift 25', note: 'Traditional food.' },
   { name: 'Tea da Borch', match: ['borch'], ele: 1900, hours: '9:30–17:00', phone: '+39 348 3937191', side: 'Above the San Rocco base, lift 11', note: 'Valtellina dishes.' },
   { name: 'Tea da Cip e Ciop', match: ['cip e ciop'], ele: 1950, hours: '9:00–17:00', phone: '+39 333 3120775', side: 'Bottom of the Blesaccia slope', note: 'Traditional food, sandwiches.' },
-  { name: 'La Tana del Gatto', match: ['tana del gatto'], ele: 1980, hours: '8:30–17:00', phone: '+39 349 7404573', side: 'Mottolino, lifts 3 / 7', note: 'Traditional food, pizza.' },
+  { name: 'La Tana del Gatto', match: ['tana del gatto'], ele: 1980, hours: '8:30–17:00', phone: '+39 349 7404573', side: '', note: 'Traditional food, pizza.' },
   { name: 'Tea al Planel dal Ghet', match: ['planel'], ele: 1951, hours: '9:00–17:00', phone: '+39 346 3025062', side: 'Mottolino', note: 'Traditional food.' },
 ];
 export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '');
