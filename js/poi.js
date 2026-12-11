@@ -100,6 +100,12 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   let features = [];
   let localAt = 0;
   let me = null; // [lon, lat] from the locate control
+  let acc = null; // GPS accuracy, metres
+  let generated = '';
+  // Ski mode: big buttons for gloves, solid high-contrast panels for sun on snow.
+  let ski = true;
+  try { ski = localStorage.getItem('lv.ski') !== '0'; } catch {}
+  document.body.classList.toggle('ski-mode', ski);
   try { const d = JSON.parse(localStorage.getItem(KEY)); features = d?.features || []; localAt = d?.at || 0; } catch {}
   const offline = () => document.body.classList.contains('offline-mode');
   // Bundled copy, rebuilt daily on GitHub: instant and works with no signal.
@@ -108,6 +114,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     // OpenStreetMap download doesn't.
     if (d?.features?.length) {
       features = d.features;
+      generated = d.generated || '';
       try { localStorage.removeItem(KEY); } catch {}
       refresh();
     }
@@ -282,10 +289,12 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     navigator.geolocation?.getCurrentPosition((p) => {
       const first = !me;
       me = [p.coords.longitude, p.coords.latitude];
+      acc = p.coords.accuracy;
       if (first && body.querySelector('.lv-near')) showNear();
     }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
 
+  let settingsOpen = false;
   function showNear() {
     locate();
     highlight({});
@@ -296,8 +305,10 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     const chips = [['all', '✦', 'All'], ...Object.entries(CATS).map(([k, v]) => [k, v.emoji, v.label])];
     open(`<div class="lv lv-near">
       <h2>${me ? 'Near me' : 'Places'}</h2>
-      ${me ? '' : '<p class="muted">Finding your location to sort by distance…</p>'}
-      <div class="lv-seg" role="radiogroup" aria-label="Icons on the map"><span>Icons on map</span>${[['off', 'Hide'], ['near', 'Close up'], ['far', 'Also far']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${mode === k}" data-m="${k}">${l}</button>`).join('')}</div>
+      <p class="muted lv-state">${me ? `GPS ±${Math.round(acc || 0)} m` : 'Finding your location…'} · ${navigator.onLine && !offline() ? 'Online' : 'Offline'}${generated ? ` · data from ${generated}` : ''}</p>
+      <details class="lv-more lv-set"${settingsOpen ? ' open' : ''}><summary>Settings</summary>
+      <div class="lv-seg" role="radiogroup" aria-label="Ski mode"><span>Ski mode</span>${[['1', 'On'], ['0', 'Off']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${String(ski) === String(k === '1')}" data-ski="${k}">${l}</button>`).join('')}</div>
+      <div class="lv-seg" role="radiogroup" aria-label="Icons on the map"><span>Icons on map</span>${[['off', 'Hide'], ['near', 'Close up'], ['far', 'Also far']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${mode === k}" data-m="${k}">${l}</button>`).join('')}</div></details>
       <div class="lv-chips">${chips.map(([k, e, l]) => `<button type="button" class="lv-chip${filter === k ? ' on' : ''}" data-f="${k}">${e} ${esc(l)}</button>`).join('')}</div>
       ${filter === 'park' ? `<h3>Official parks</h3>${parksHtml()}` : ''}
       ${list.length ? `<ul class="lv-list">${list.map(({ f, d }, i) => `<li><button type="button" data-i="${i}"><span class="lv-ic" style="background:${CATS[f.properties.cat].color}">${CATS[f.properties.cat].emoji}</span><span class="lv-name">${esc(titleOf(f.properties))}<small>${esc(String(f.properties.kind).replace(/_/g, ' '))}${f.properties.hours ? ` · ${esc(f.properties.hours)}` : ''}</small></span><span class="lv-d">${fmtD(d)}</span></button></li>`).join('')}</ul>`
@@ -307,6 +318,13 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
       <p class="lv-src">Places: OpenStreetMap contributors · ${features.length} saved on this phone.</p></div>`);
     body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { setFilter(b.dataset.f); showNear(); }));
     bindParks();
+    body.querySelector('.lv-set')?.addEventListener('toggle', (e) => (settingsOpen = e.target.open));
+    body.querySelectorAll('[data-ski]').forEach((b) => b.addEventListener('click', () => {
+      ski = b.dataset.ski === '1';
+      try { localStorage.setItem('lv.ski', ski ? '1' : '0'); } catch {}
+      document.body.classList.toggle('ski-mode', ski);
+      showNear();
+    }));
     body.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { setMode(b.dataset.m); showNear(); }));
     body.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
       const f = list[+b.dataset.i].f;

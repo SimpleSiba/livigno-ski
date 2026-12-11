@@ -417,3 +417,19 @@ body.offline-mode .search-pill::after { content: "Offline"; margin-left: auto; f
 .lv-warn { color: var(--danger); }
 .lv-more { margin-top: 12px; }
 .lv-more summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
+
+/* Ski mode: thumb-sized buttons for gloves, solid high-contrast panels for sun on snow. */
+body.ski-mode .fab { width: 62px; height: 62px; background: #000; border: 2px solid #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.ski-mode .fab .i { width: 28px; height: 28px; }
+body.ski-mode .fab-text { font-size: 19px; }
+body.ski-mode .rail { gap: 12px; }
+body.ski-mode .sheet, body.ski-mode .search-pill { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; border: 2px solid #fff; color: #fff; }
+body.ski-mode .sheet { font-size: 17px; }
+body.ski-mode .muted, body.ski-mode .lv-dl dt, body.ski-mode .lv-name small { color: #d0d6dd; }
+body.ski-mode .lv-list button { padding: 14px 2px; min-height: 64px; }
+body.ski-mode .lv-ic { width: 40px; height: 40px; font-size: 20px; }
+body.ski-mode .lv-chip, body.ski-mode .lv-seg button { padding: 12px 16px; font-size: 16px; min-height: 48px; }
+body.ski-mode .btn { min-height: 52px; font-size: 16px; }
+body.ski-mode .icon-btn { width: 48px; height: 48px; }
+.lv-state { font-size: 13px; margin: -4px 0 8px; }
+body.ski-mode .topbar { right: 88px; }
