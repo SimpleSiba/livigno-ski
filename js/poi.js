@@ -1,0 +1,197 @@
+// Livigno add-ons: places on the mountain (huts, food, toilets, first aid,
+// buses, parks, ski shops) from OpenStreetMap, a nearest-first list, park notes,
+// and a one-tap offline pack for the whole Livigno ski area.
+import { haversine } from './terrain.js';
+
+export const LIVIGNO = { bbox: [10.05, 46.45, 10.23, 46.59], center: [10.135, 46.525] };
+const KEY = 'lv.poi.v1';
+const OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+
+export const CATS = {
+  hut: { emoji: '🏠', color: '#a0522d', label: 'Huts' },
+  food: { emoji: '🍽️', color: '#e8590c', label: 'Food & drink' },
+  park: { emoji: '🏂', color: '#7b4fd6', label: 'Snowparks' },
+  wc: { emoji: '🚻', color: '#3b5bdb', label: 'Toilets' },
+  aid: { emoji: '⛑️', color: '#e03131', label: 'First aid' },
+  bus: { emoji: '🚌', color: '#2b8a3e', label: 'Bus stops' },
+  rent: { emoji: '🎿', color: '#0c8599', label: 'Ski shops' },
+};
+
+// Livigno's parks, from skipasslivigno.com and mottolino.com (checked 11 Dec 2026).
+export const PARKS = [
+  { name: 'Oakley Flow Park', side: 'Mottolino', lift: 'Lift 2 · Planon', note: 'Boardercross-style flow line with freestyle features, all levels. 9:30–15:30. Food nearby: Camanel di Planon.' },
+  { name: 'Snowpark Amerikan', side: '', lift: 'Lift 10', note: 'Smaller park.' },
+  { name: 'Snowpark The Beach', side: 'Carosello 3000 (top)', lift: 'Lifts 12 / 13', note: 'Smaller park at the top of Carosello.' },
+  { name: 'Mottolino Snowpark (Trepalle)', side: 'Mottolino', lift: '', note: 'Closed since the end of the 2025–26 season (became the Olympic park). Ignore old 60-feature descriptions.' },
+];
+
+const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function catOf(tg) {
+  if (tg['piste:type'] === 'snow_park') return 'park';
+  if (/^(alpine_hut|wilderness_hut)$/.test(tg.tourism || '')) return 'hut';
+  if (/^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten)$/.test(tg.amenity || '')) return 'food';
+  if (tg.amenity === 'toilets') return 'wc';
+  if (/^(first_aid|doctors|clinic|pharmacy|hospital)$/.test(tg.amenity || '') || /^(first_aid|defibrillator|ambulance_station)$/.test(tg.emergency || '')) return 'aid';
+  if (tg.highway === 'bus_stop' || tg.amenity === 'bus_station') return 'bus';
+  if (tg.shop === 'ski' || tg.shop === 'sports' || tg['service:ski:rental'] === 'yes') return 'rent';
+  return null;
+}
+
+function toFeatures(json) {
+  const out = [];
+  for (const e of json.elements || []) {
+    const tg = e.tags || {};
+    const cat = catOf(tg);
+    const lon = e.lon ?? e.center?.lon, lat = e.lat ?? e.center?.lat;
+    if (!cat || lon == null) continue;
+    if (cat === 'bus' && !tg.name) continue;
+    const name = tg.name || tg['piste:name'] || CATS[cat].label.replace(/s$/, '');
+    out.push({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] },
+      properties: {
+        cat, name, id: `${e.type}/${e.id}`, kind: tg.amenity || tg.tourism || tg.shop || tg.emergency || tg.highway || 'snow park',
+        hours: tg.opening_hours, phone: tg.phone || tg['contact:phone'], web: tg.website || tg['contact:website'],
+        cuisine: tg.cuisine, ele: tg.ele, desc: tg.description, beds: tg.beds,
+      },
+    });
+  }
+  return out;
+}
+
+async function overpass(bbox) {
+  const [w, s, e, n] = bbox.map((v) => v.toFixed(4));
+  const q = `[out:json][timeout:60][bbox:${s},${w},${n},${e}];(nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten|toilets|first_aid|doctors|clinic|pharmacy|hospital|bus_station)$"];nwr["tourism"~"^(alpine_hut|wilderness_hut)$"];nwr["piste:type"="snow_park"];nwr["emergency"~"^(first_aid|defibrillator|ambulance_station)$"];node["highway"="bus_stop"];nwr["shop"~"^(ski|sports)$"];);out center tags;`;
+  let last;
+  for (const ep of OVERPASS) {
+    try {
+      const res = await fetch(`${ep}?data=${encodeURIComponent(q)}`);
+      if (res.ok) return await res.json();
+      last = new Error(`HTTP ${res.status}`);
+    } catch (err) { last = err; }
+  }
+  throw last;
+}
+
+function iconImage(cat) {
+  const s = 64, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 4, 0, Math.PI * 2);
+  g.fillStyle = CATS[cat].color; g.fill();
+  g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+  g.font = '30px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(CATS[cat].emoji, s / 2, s / 2 + 2);
+  return g.getImageData(0, 0, s, s);
+}
+
+export function createPoi({ map, sheet, body, onShow, onStatus }) {
+  let features = [];
+  let me = null; // [lon, lat] from the locate control
+  try { features = JSON.parse(localStorage.getItem(KEY))?.features || []; } catch {}
+  const shown = new Set(Object.keys(CATS));
+
+  function ensureLayers() {
+    for (const cat of Object.keys(CATS)) if (!map.hasImage(`poi-${cat}`)) map.addImage(`poi-${cat}`, iconImage(cat), { pixelRatio: 2 });
+    if (!map.getSource('poi')) map.addSource('poi', { type: 'geojson', data: data() });
+    if (!map.getLayer('poi')) {
+      map.addLayer({
+        id: 'poi', type: 'symbol', source: 'poi', minzoom: 12.5,
+        layout: {
+          'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.7, 16, 1.1],
+          'text-field': ['step', ['zoom'], '', 15, ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 11,
+          'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9,
+        },
+        paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(0,0,0,.75)', 'text-halo-width': 1.4 },
+      });
+    }
+  }
+  const data = () => ({ type: 'FeatureCollection', features: features.filter((f) => shown.has(f.properties.cat)) });
+  const refresh = () => map.getSource('poi')?.setData(data());
+  map.on('styledata', () => { try { ensureLayers(); } catch {} });
+  if (map.isStyleLoaded()) ensureLayers();
+
+  async function fetchLivigno() {
+    onStatus?.('Downloading huts, food & parks…');
+    const json = await overpass(LIVIGNO.bbox);
+    features = toFeatures(json);
+    try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), features })); } catch {}
+    refresh();
+    onStatus?.(null);
+    return features.length;
+  }
+  // First visit (online): get the places right away.
+  if (!features.length && navigator.onLine) fetchLivigno().catch(() => onStatus?.(null));
+
+  const dist = (f) => (me ? haversine(me, f.geometry.coordinates) : null);
+  const fmtD = (m) => (m == null ? '' : m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+
+  function open(html) {
+    onShow?.();
+    body.innerHTML = html;
+    sheet.hidden = false;
+  }
+
+  function show(p, coords) {
+    const c = CATS[p.cat];
+    const d = me && coords ? fmtD(haversine(me, coords)) : '';
+    const rows = [
+      ['Type', String(p.kind).replace(/_/g, ' ')], ['Distance', d], ['Hours', p.hours], ['Cuisine', p.cuisine && p.cuisine.replace(/;/g, ', ')],
+      ['Altitude', p.ele && `${p.ele} m`], ['Beds', p.beds], ['Info', p.desc],
+    ].filter((r) => r[1]);
+    open(`<div class="lv">
+      <div class="lv-kicker" style="color:${c.color}">${c.emoji} ${esc(c.label)}</div>
+      <h2>${esc(p.name)}</h2>
+      <dl class="lv-dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <div class="lv-links">${p.phone ? `<a class="btn" href="tel:${esc(String(p.phone).replace(/\s/g, ''))}">Call ${esc(p.phone)}</a>` : ''}
+      ${p.web ? `<a class="btn" href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : ''}
+      ${coords ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${coords[1]},${coords[0]}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>
+      ${p.cat === 'park' ? parksHtml() : ''}
+      <p class="lv-src">Data: OpenStreetMap contributors. Hours may be out of date.</p></div>`);
+  }
+
+  function parksHtml() {
+    return `<h3>Livigno parks this season</h3>${PARKS.map((k) => `<div class="lv-park"><strong>${esc(k.name)}</strong><span class="muted">${esc([k.side, k.lift].filter(Boolean).join(' · '))}</span><p>${esc(k.note)}</p></div>`).join('')}
+      <p class="lv-src">From skipasslivigno.com / mottolino.com, checked 11 Dec 2026. Check the park status in the Skipassion app on the day.</p>`;
+  }
+
+  let filter = 'all';
+  function showNear() {
+    const list = features.filter((f) => filter === 'all' || f.properties.cat === filter)
+      .map((f) => ({ f, d: dist(f) }))
+      .sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12) || a.f.properties.name.localeCompare(b.f.properties.name))
+      .slice(0, 60);
+    const chips = [['all', '✦', 'All'], ...Object.entries(CATS).map(([k, v]) => [k, v.emoji, v.label])];
+    open(`<div class="lv">
+      <h2>${me ? 'Near me' : 'Places'}</h2>
+      ${me ? '' : '<p class="muted">Tap the locate button to sort by distance from you.</p>'}
+      <div class="lv-chips">${chips.map(([k, e, l]) => `<button type="button" class="lv-chip${filter === k ? ' on' : ''}" data-f="${k}">${e} ${esc(l)}</button>`).join('')}</div>
+      ${filter === 'park' ? parksHtml() : ''}
+      ${list.length ? `<ul class="lv-list">${list.map(({ f, d }, i) => `<li><button type="button" data-i="${i}"><span class="lv-ic" style="background:${CATS[f.properties.cat].color}">${CATS[f.properties.cat].emoji}</span><span class="lv-name">${esc(f.properties.name)}<small>${esc(String(f.properties.kind).replace(/_/g, ' '))}${f.properties.hours ? ` · ${esc(f.properties.hours)}` : ''}</small></span><span class="lv-d">${fmtD(d)}</span></button></li>`).join('')}</ul>`
+        : `<p class="muted">${features.length ? 'Nothing in this category.' : 'No places yet. Connect to the internet and tap “Get Livigno offline”.'}</p>`}
+      <div class="lv-links"><button type="button" class="btn primary" id="lv-pack">⬇ Get Livigno offline</button></div>
+      <p id="lv-pack-msg" class="muted"></p>
+      <p class="lv-src">Places: OpenStreetMap contributors · ${features.length} saved on this phone.</p></div>`);
+    body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f; showNear(); }));
+    body.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
+      const f = list[+b.dataset.i].f;
+      map.flyTo({ center: f.geometry.coordinates, zoom: 16, duration: 1200 });
+      show(f.properties, f.geometry.coordinates);
+    }));
+    body.querySelector('#lv-pack').addEventListener('click', () => packHandler?.(body.querySelector('#lv-pack-msg')));
+  }
+
+  let packHandler = null;
+  return {
+    showNear, show, fetchLivigno, parksHtml,
+    setPosition: (lngLat) => (me = lngLat),
+    onPack: (fn) => (packHandler = fn),
+    filterCats: (cats) => { shown.clear(); cats.forEach((c) => shown.add(c)); refresh(); },
+    count: () => features.length,
+  };
+}
