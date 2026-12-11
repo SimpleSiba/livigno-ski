@@ -216,7 +216,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     const title = k ? k.name : p.cat === 'park' && generic && p.lift ? `Snowpark by ${p.lift}` : p.name;
     const d = me && coords ? fmtD(haversine(me, coords)) : '';
     const rows = [
-      ['Status', k?.closed ? 'Closed this season' : k ? `Open ${k.hours || ''}`.trim() : ''],
+      ['Status', k?.closed ? 'Closed this season' : ''], ['Hours', k?.hours],
       ['Level', k?.level], ['Where', k?.side], ['Food', k?.food],
       ['Type', p.cat === 'park' ? '' : String(p.kind).replace(/_/g, ' ')], ['Distance', d],
       ['Nearest lift', p.lift && (p.liftM > 15 ? `${p.lift} · ${fmtD(p.liftM)}` : p.lift)],
