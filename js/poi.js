@@ -104,7 +104,13 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   const offline = () => document.body.classList.contains('offline-mode');
   // Bundled copy, rebuilt daily on GitHub: instant and works with no signal.
   const bundled = fetch('data/livigno-poi.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => {
-    if (d?.features?.length && (!features.length || Date.parse(d.generated) > localAt)) { features = d.features; refresh(); }
+    // Always prefer it: it carries park names and nearest lifts, which a raw
+    // OpenStreetMap download doesn't.
+    if (d?.features?.length) {
+      features = d.features;
+      try { localStorage.removeItem(KEY); } catch {}
+      refresh();
+    }
     return d;
   });
   const shown = new Set(Object.keys(CATS));
@@ -160,6 +166,17 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
 
   async function fetchLivigno() {
     if (offline()) return features.length;
+    // Fresh copy of the bundled file first (the service worker keeps it offline).
+    try {
+      const res = await fetch('data/livigno-poi.json', { cache: 'reload' });
+      const d = res.ok ? await res.json() : null;
+      if (d?.features?.length) {
+        features = d.features;
+        try { localStorage.removeItem(KEY); } catch {}
+        refresh();
+        return features.length;
+      }
+    } catch {}
     try {
       const json = await overpass(LIVIGNO.bbox);
       const fresh = toFeatures(json);
@@ -204,6 +221,12 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     map.fitBounds([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]],
       { padding: { top: 90, bottom: Math.round(innerHeight * 0.45), left: 40, right: 80 }, pitch: 55, maxZoom: 17, duration: 1400 });
   }
+  function titleOf(p) {
+    const k = p.cat === 'park' ? PARKS.find((x) => x.id === p.park) : null;
+    if (k) return k.name;
+    if (p.cat === 'park' && /^(snowpark|snow park)$/i.test(p.name || '') && p.lift) return `Snowpark by ${p.lift}`;
+    return p.name;
+  }
   const full = (p) => features.find((f) => f.properties.id === p.id);
 
   function show(p0, coords) {
@@ -212,8 +235,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     coords = f ? f.geometry.coordinates : coords;
     const c = CATS[p.cat];
     const k = p.cat === 'park' ? PARKS.find((x) => x.id === p.park) : null;
-    const generic = /^(snowpark|snow park)$/i.test(p.name || '');
-    const title = k ? k.name : p.cat === 'park' && generic && p.lift ? `Snowpark by ${p.lift}` : p.name;
+    const title = titleOf(p);
     const d = me && coords ? fmtD(haversine(me, coords)) : '';
     const rows = [
       ['Status', k?.closed ? 'Closed this season' : ''], ['Hours', k?.hours],
@@ -225,7 +247,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     ].filter((r) => r[1]);
     const phone = k?.phone || p.phone;
     const note = p.cat !== 'park' ? '' : k?.closed ? '' : k ? (p.approx ? `<p class="muted">Not outlined in OpenStreetMap: the pin sits beside lift ${esc(p.liftRef)}.</p>` : '')
-      : '<p class="lv-warn">Not on Livigno\'s official park list this season, so it may not be open.</p>';
+      : '<p class="lv-warn">Not one of the parks Livigno lists this season (Flow Park, Amerikan, The Beach). It may be a small area or old map data, so check before heading there.</p>';
     open(`<div class="lv">
       <div class="lv-kicker" style="color:${c.color}">${c.emoji} ${esc(c.label.replace(/s$/, ''))}${k?.closed ? ' · <span class="lv-closed">Closed</span>' : ''}</div>
       <h2>${esc(title)}</h2>
@@ -278,7 +300,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
       <div class="lv-seg" role="radiogroup" aria-label="Icons on the map"><span>Icons on map</span>${[['off', 'Hide'], ['near', 'Close up'], ['far', 'Also far']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${mode === k}" data-m="${k}">${l}</button>`).join('')}</div>
       <div class="lv-chips">${chips.map(([k, e, l]) => `<button type="button" class="lv-chip${filter === k ? ' on' : ''}" data-f="${k}">${e} ${esc(l)}</button>`).join('')}</div>
       ${filter === 'park' ? `<h3>Official parks</h3>${parksHtml()}` : ''}
-      ${list.length ? `<ul class="lv-list">${list.map(({ f, d }, i) => `<li><button type="button" data-i="${i}"><span class="lv-ic" style="background:${CATS[f.properties.cat].color}">${CATS[f.properties.cat].emoji}</span><span class="lv-name">${esc(f.properties.name)}<small>${esc(String(f.properties.kind).replace(/_/g, ' '))}${f.properties.hours ? ` · ${esc(f.properties.hours)}` : ''}</small></span><span class="lv-d">${fmtD(d)}</span></button></li>`).join('')}</ul>`
+      ${list.length ? `<ul class="lv-list">${list.map(({ f, d }, i) => `<li><button type="button" data-i="${i}"><span class="lv-ic" style="background:${CATS[f.properties.cat].color}">${CATS[f.properties.cat].emoji}</span><span class="lv-name">${esc(titleOf(f.properties))}<small>${esc(String(f.properties.kind).replace(/_/g, ' '))}${f.properties.hours ? ` · ${esc(f.properties.hours)}` : ''}</small></span><span class="lv-d">${fmtD(d)}</span></button></li>`).join('')}</ul>`
         : `<p class="muted">${features.length ? 'Nothing in this category.' : 'No places yet. Connect to the internet and tap “Get Livigno offline”.'}</p>`}
       <div class="lv-links"><button type="button" class="btn primary" id="lv-pack">⬇ Get Livigno offline</button></div>
       <p id="lv-pack-msg" class="muted"></p>
