@@ -433,3 +433,4 @@ body.ski-mode .btn { min-height: 52px; font-size: 16px; }
 body.ski-mode .icon-btn { width: 48px; height: 48px; }
 .lv-state { font-size: 13px; margin: -4px 0 8px; }
 body.ski-mode .topbar { right: 88px; }
+.lv-ok { color: #69db7c; font-weight: 600; }

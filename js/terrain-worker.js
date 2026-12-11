@@ -29,7 +29,7 @@ self.onmessage = async ({ data: msg }) => {
         : await engine.shadeTile(msg.mode, msg.z, msg.x, msg.y, msg.mask);
       if (cancelled.delete(msg.id)) return;
       const bitmap = await createImageBitmap(new ImageData(rgba, 512, 512));
-      self.postMessage({ id: msg.id, result: bitmap }, [bitmap]);
+      self.postMessage({ id: msg.id, result: bitmap, degraded: engine.takeDegraded?.() }, [bitmap]);
     } else if (msg.type === 'profile') {
       self.postMessage({ id: msg.id, result: await engine.profile(msg.coords, msg.step) });
     } else if (msg.type === 'point') {

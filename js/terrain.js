@@ -93,6 +93,7 @@ const metersPerPixel = (lat, z) => (2 * Math.PI * EARTH * Math.cos(lat * D2R)) /
 export function createEngine({ decode, fetchFn = (u, o) => fetch(u, o) }) {
   const tiles = new Map();   // "z/x/y" -> Promise<Float32Array|null>, in LRU order
   const missing = new Set(); // tiles that 404; their children are missing too
+  let degraded = false; // drew something coarser than it should have; the app retries
 
   const key = (z, x, y) => `${z}/${x}/${y}`;
 
@@ -136,12 +137,19 @@ export function createEngine({ decode, fetchFn = (u, o) => fetch(u, o) }) {
   // The finest zoom at or below z that has data for the tile containing (x, y) at z.
   async function bestZoom(z, x, y) {
     let failure = null;
-    for (let zd = Math.min(z, DEM_MAX_ZOOM); zd >= 0; zd--) {
+    const top = Math.min(z, DEM_MAX_ZOOM);
+    for (let zd = top; zd >= 0; zd--) {
       const s = z - zd;
+      // A few levels coarser is fine; far coarser draws a blurry blob that
+      // then sticks, so fail and let the app retry when the network is back.
+      if (failure && zd < top - 3) break;
       try {
-        if (await tile(zd, x >> s, y >> s)) return zd;
+        if (await tile(zd, x >> s, y >> s)) {
+          if (failure) degraded = true;
+          return zd;
+        }
       } catch (err) {
-        failure = err; // offline or flaky: a coarser tile may still be cached
+        failure = err; // offline or flaky: a slightly coarser tile may still be cached
       }
     }
     if (failure) throw failure;
@@ -670,7 +678,8 @@ export function createEngine({ decode, fetchFn = (u, o) => fetch(u, o) }) {
     };
   }
 
-  return { shadeTile, snowTile, newSnowTile, setNewSnow, setOpen, profile, point, heights, area };
+  const takeDegraded = () => { const d = degraded; degraded = false; return d; };
+  return { takeDegraded, shadeTile, snowTile, newSnowTile, setNewSnow, setOpen, profile, point, heights, area };
 }
 
 // One pass of a 3x3 box filter, edges clamped.

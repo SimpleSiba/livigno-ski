@@ -273,6 +273,27 @@ setOffline(offlineOn, false);
 navigator.serviceWorker?.addEventListener('controllerchange', () => setOffline(document.body.classList.contains('offline-mode'), false));
 btnOff.addEventListener('click', () => setOffline(!document.body.classList.contains('offline-mode'), true));
 
+// Tiles drawn while the network was flaky (blurry terrain, missing imagery):
+// redraw them once the connection is usable again.
+let needRedraw = false, redrawTimer = 0, redraws = 0;
+function redrawTiles() {
+  if (!navigator.onLine || document.body.classList.contains('offline-mode') || document.hidden) return;
+  needRedraw = false;
+  for (const id of ['satellite', 'topo', 'snow', 'slope', 'aspect', 'newsnow']) {
+    const s = map.getSource(id);
+    if (s?.setTiles && s.tiles) s.setTiles([...s.tiles]);
+  }
+}
+terrain.onDegraded = () => {
+  needRedraw = true;
+  if (redrawTimer || redraws >= 5) return;
+  redrawTimer = setTimeout(() => { redrawTimer = 0; redraws++; redrawTiles(); }, 6000);
+};
+map.on('error', (e) => { if (e?.sourceId === 'satellite' || e?.sourceId === 'topo') terrain.onDegraded(); });
+const retryNow = () => { redraws = 0; if (needRedraw) redrawTiles(); };
+window.addEventListener('online', retryNow);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) retryNow(); });
+
 // ---- Map clicks ---------------------------------------------------------------------
 
 map.on('click', (e) => {

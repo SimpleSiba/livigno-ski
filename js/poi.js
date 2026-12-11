@@ -12,14 +12,28 @@ const OVERPASS = [
 ];
 
 export const CATS = {
-  hut: { emoji: '🏠', color: '#a0522d', label: 'Huts' },
-  food: { emoji: '🍽️', color: '#e8590c', label: 'Food & drink' },
+  hut: { emoji: '🏠', color: '#a0522d', label: 'Mountain huts' },
+  food: { emoji: '🍽️', color: '#e8590c', label: 'Town food' },
   park: { emoji: '🏂', color: '#7b4fd6', label: 'Snowparks' },
   wc: { emoji: '🚻', color: '#3b5bdb', label: 'Toilets' },
   aid: { emoji: '⛑️', color: '#e03131', label: 'First aid' },
-  bus: { emoji: '🚌', color: '#2b8a3e', label: 'Bus stops' },
-  rent: { emoji: '🎿', color: '#0c8599', label: 'Ski shops' },
 };
+
+// On-slope huts and restaurants listed by skipasslivigno.com/en/food-drink
+// (checked 11 Dec 2026). `match` finds the place in OpenStreetMap.
+export const EATS = [
+  { name: 'Camanel di Planon', match: ['camanel'], ele: 2360, hours: '8:30–16:30', phone: '+39 0342 970025', side: 'Mottolino', note: 'Panorama restaurant, pasta, sandwiches. Reachable without a ski pass.' },
+  { name: "M'Eating Point", match: ['meating'], ele: 2402, hours: '8:30–16:30', phone: '+39 0342 970025', side: 'Mottolino, top of gondola 3 / Yepi', note: 'Self-service, pizzeria, outdoor grill.' },
+  { name: 'Rifugio Carosello 3000', match: ['carosello 3000'], ele: 2797, hours: '9:00–16:40', phone: '+39 0342 996152', side: 'Carosello, lift 12', note: 'Self-service, Valtellina dishes, pizza, snacks.' },
+  { name: 'Rifugio Costaccia', match: ['costaccia'], ele: 2328, hours: '8:00–17:00', phone: '+39 0342 997264', side: 'Carosello, top of lift 27', note: 'Sandwiches downstairs, restaurant upstairs.' },
+  { name: 'Ristoro Scialket', match: ['scialket'], ele: 1860, hours: '9:00–17:00', phone: '+39 339 8371686', side: 'Along the Cassana lift', note: 'Traditional food, view over the lake.' },
+  { name: 'Tea Berghütte', match: ['berghutte'], ele: 1990, hours: '9:00–17:00', phone: '+39 335 6497019', side: 'Mid-station of lift 25', note: 'Traditional food.' },
+  { name: 'Tea da Borch', match: ['borch'], ele: 1900, hours: '9:30–17:00', phone: '+39 348 3937191', side: 'Above the San Rocco base, lift 11', note: 'Valtellina dishes.' },
+  { name: 'Tea da Cip e Ciop', match: ['cip e ciop'], ele: 1950, hours: '9:00–17:00', phone: '+39 333 3120775', side: 'Bottom of the Blesaccia slope', note: 'Traditional food, sandwiches.' },
+  { name: 'La Tana del Gatto', match: ['tana del gatto'], ele: 1980, hours: '8:30–17:00', phone: '+39 349 7404573', side: 'Mottolino, lifts 3 / 7', note: 'Traditional food, pizza.' },
+  { name: 'Tea al Planel dal Ghet', match: ['planel'], ele: 1951, hours: '9:00–17:00', phone: '+39 346 3025062', side: 'Mottolino', note: 'Traditional food.' },
+];
+export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '');
 
 // Livigno's parks, from skipasslivigno.com and mottolino.com (checked 11 Dec 2026).
 // `lifts` ties each to the OpenStreetMap park next to those lifts (tools/livigno.mjs).
@@ -43,8 +57,6 @@ function catOf(tg) {
   if (/^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten)$/.test(tg.amenity || '')) return 'food';
   if (tg.amenity === 'toilets') return 'wc';
   if (/^(first_aid|doctors|clinic|pharmacy|hospital)$/.test(tg.amenity || '') || /^(first_aid|defibrillator|ambulance_station)$/.test(tg.emergency || '')) return 'aid';
-  if (tg.highway === 'bus_stop' || tg.amenity === 'bus_station') return 'bus';
-  if (tg.shop === 'ski' || tg.shop === 'sports' || tg['service:ski:rental'] === 'yes') return 'rent';
   return null;
 }
 
@@ -55,7 +67,6 @@ export function toFeatures(json) {
     const cat = catOf(tg);
     const lon = e.lon ?? e.center?.lon, lat = e.lat ?? e.center?.lat;
     if (!cat || lon == null) continue;
-    if (cat === 'bus' && !tg.name) continue;
     const name = tg.name || tg['piste:name'] || CATS[cat].label.replace(/s$/, '');
     out.push({
       type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] },
@@ -63,6 +74,7 @@ export function toFeatures(json) {
         cat, name, id: `${e.type}/${e.id}`, kind: tg.amenity || tg.tourism || tg.shop || tg.emergency || tg.highway || 'snow park',
         hours: tg.opening_hours, phone: tg.phone || tg['contact:phone'], web: tg.website || tg['contact:website'],
         cuisine: tg.cuisine, ele: tg.ele, desc: tg.description, beds: tg.beds,
+        unnamed: !(tg.name || tg['piste:name']) || undefined,
       },
     });
   }
@@ -71,7 +83,7 @@ export function toFeatures(json) {
 
 async function overpass(bbox) {
   const [w, s, e, n] = bbox.map((v) => v.toFixed(4));
-  const q = `[out:json][timeout:60][bbox:${s},${w},${n},${e}];(nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten|toilets|first_aid|doctors|clinic|pharmacy|hospital|bus_station)$"];nwr["tourism"~"^(alpine_hut|wilderness_hut)$"];nwr["piste:type"="snow_park"];nwr["emergency"~"^(first_aid|defibrillator|ambulance_station)$"];node["highway"="bus_stop"];nwr["shop"~"^(ski|sports)$"];);out center tags;`;
+  const q = `[out:json][timeout:60][bbox:${s},${w},${n},${e}];(nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten|toilets|first_aid|doctors|clinic|pharmacy|hospital)$"];nwr["tourism"~"^(alpine_hut|wilderness_hut)$"];nwr["piste:type"="snow_park"];nwr["emergency"~"^(first_aid|defibrillator|ambulance_station)$"];);out center tags;`;
   let last;
   for (const ep of OVERPASS) {
     try {
@@ -120,7 +132,9 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     }
     return d;
   });
-  const shown = new Set(Object.keys(CATS));
+  // Town restaurants (unchecked) stay off the map unless their chip is picked.
+  const ALL = Object.keys(CATS).filter((c) => c !== 'food');
+  const shown = new Set(ALL);
   let filter = 'all';
   // Map icons: off, near (zoomed in) or far (from the whole valley).
   const ZOOM = { near: 13, far: 10 };
@@ -165,7 +179,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   function setFilter(f) {
     filter = f;
     shown.clear();
-    (f === 'all' ? Object.keys(CATS) : [f]).forEach((c) => shown.add(c));
+    (f === 'all' ? ALL : [f]).forEach((c) => shown.add(c));
     refresh();
   }
   map.on('styledata', () => { try { ensureLayers(); } catch {} });
@@ -242,30 +256,33 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     coords = f ? f.geometry.coordinates : coords;
     const c = CATS[p.cat];
     const k = p.cat === 'park' ? PARKS.find((x) => x.id === p.park) : null;
+    const e = p.eat ? EATS.find((x) => x.name === p.eat) : null;
     const title = titleOf(p);
     const d = me && coords ? fmtD(haversine(me, coords)) : '';
     const rows = [
-      ['Status', k?.closed ? 'Closed this season' : ''], ['Hours', k?.hours],
-      ['Level', k?.level], ['Where', k?.side], ['Food', k?.food],
+      ['Status', k?.closed ? 'Closed this season' : ''], ['Hours', k?.hours || e?.hours],
+      ['Level', k?.level], ['Where', k?.side || e?.side], ['Food', k?.food], ['Altitude', e && `${e.ele} m`],
       ['Type', p.cat === 'park' ? '' : String(p.kind).replace(/_/g, ' ')], ['Distance', d],
       ['Nearest lift', p.lift && (p.liftM > 15 ? `${p.lift} · ${fmtD(p.liftM)}` : p.lift)],
-      ['Hours', k ? '' : p.hours], ['Cuisine', p.cuisine && p.cuisine.replace(/;/g, ', ')],
+      ['Hours', k || e ? '' : p.hours], ['Cuisine', p.cuisine && p.cuisine.replace(/;/g, ', ')],
       ['Altitude', p.ele && `${p.ele} m`], ['Beds', p.beds], ['Info', p.desc],
     ].filter((r) => r[1]);
-    const phone = k?.phone || p.phone;
+    const phone = k?.phone || e?.phone || p.phone;
     const note = p.cat !== 'park' ? '' : k?.closed ? '' : k ? (p.approx ? `<p class="muted">Not outlined in OpenStreetMap: the pin sits beside lift ${esc(p.liftRef)}.</p>` : '')
       : '<p class="lv-warn">Not one of the parks Livigno lists this season (Flow Park, Amerikan, The Beach). It may be a small area or old map data, so check before heading there.</p>';
     open(`<div class="lv">
       <div class="lv-kicker" style="color:${c.color}">${c.emoji} ${esc(c.label.replace(/s$/, ''))}${k?.closed ? ' · <span class="lv-closed">Closed</span>' : ''}</div>
       <h2>${esc(title)}</h2>
-      ${k?.about ? `<p>${esc(k.about)}</p>` : ''}${note}
+      ${k?.about ? `<p>${esc(k.about)}</p>` : ''}${e ? `<p>${esc(e.note)}</p><p class="lv-ok">✓ On Skipass Livigno's list of places to eat on the slopes</p>` : ''}${note}
+      ${p.cat === 'food' ? '<p class="muted">In town. From OpenStreetMap and not checked, so it may have closed or changed.</p>' : ''}
+      ${p.cat === 'wc' || p.cat === 'aid' ? '<p class="muted">From OpenStreetMap, not checked.</p>' : ''}
       <dl class="lv-dl">${rows.map(([a, v]) => `<dt>${a}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
       <div class="lv-links">${p.cat === 'park' && (p.shape || p.liftLine) ? '<button type="button" class="btn primary" id="lv-frame">Show park on map</button>' : ''}
       ${phone ? `<a class="btn" href="tel:${esc(String(phone).replace(/\s/g, ''))}">Call ${esc(phone)}</a>` : ''}
       ${p.web ? `<a class="btn" href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : ''}
       ${coords ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${coords[1]},${coords[0]}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>
       ${p.cat === 'park' ? `<details class="lv-more"><summary>All Livigno parks</summary>${parksHtml()}</details>` : ''}
-      <p class="lv-src">${k ? 'Park details: skipasslivigno.com / mottolino.com, checked 11 Dec 2026. ' : ''}Map data: OpenStreetMap contributors. Hours may be out of date.</p></div>`);
+      <p class="lv-src">${e ? 'Details: skipasslivigno.com, checked 11 Dec 2026. ' : ''}${k ? 'Park details: skipasslivigno.com / mottolino.com, checked 11 Dec 2026. ' : ''}Map data: OpenStreetMap contributors. Hours may be out of date.</p></div>`);
     highlight(p);
     body.querySelector('#lv-frame')?.addEventListener('click', () => frame(p, coords));
     bindParks();

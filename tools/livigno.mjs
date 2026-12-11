@@ -5,7 +5,7 @@
 // and adds Livigno to data/resorts.json so the app uses the pack.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { osmToFeatures } from '../js/pistes.js';
-import { toFeatures, LIVIGNO, PARKS } from '../js/poi.js';
+import { toFeatures, LIVIGNO, PARKS, EATS, norm } from '../js/poi.js';
 
 const EPS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const [w, s, e, n] = LIVIGNO.bbox;
@@ -36,8 +36,28 @@ const round5 = (f) => {
 
 const piste = await overpass(`[out:json][timeout:120][bbox:${BB}];(way["piste:type"];way["aerialway"];way["railway"="funicular"];relation["piste:type"];);out body geom;`);
 const runs = osmToFeatures(piste, () => 'europe').map(round5);
-const poiJson = await overpass(`[out:json][timeout:120][bbox:${BB}];(nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten|toilets|first_aid|doctors|clinic|pharmacy|hospital|bus_station)$"];nwr["tourism"~"^(alpine_hut|wilderness_hut)$"];nwr["piste:type"="snow_park"];nwr["emergency"~"^(first_aid|defibrillator|ambulance_station)$"];node["highway"="bus_stop"];nwr["shop"~"^(ski|sports)$"];);out center tags;`);
-const poi = toFeatures(poiJson);
+const poiJson = await overpass(`[out:json][timeout:120][bbox:${BB}];(nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|ice_cream|biergarten|toilets|first_aid|doctors|clinic|pharmacy|hospital)$"];nwr["tourism"~"^(alpine_hut|wilderness_hut)$"];nwr["piste:type"="snow_park"];nwr["emergency"~"^(first_aid|defibrillator|ambulance_station)$"];);out center tags;`);
+// Unnamed places to eat can't be checked or found; toilets, first aid and parks keep their generic names.
+let poi = toFeatures(poiJson).filter((f) => !(f.properties.unnamed && (f.properties.cat === 'food' || f.properties.cat === 'hut')));
+// On-slope places from the resort's own list become 'hut' and carry its details;
+// everything else to eat is 'food' (town, unchecked).
+for (const f of poi) {
+  const p = f.properties;
+  if (p.cat !== 'food' && p.cat !== 'hut') continue;
+  const e = EATS.find((x) => x.match.some((m) => norm(p.name).includes(m)));
+  if (e) Object.assign(p, { cat: 'hut', name: e.name, eat: e.name, verified: true });
+  else p.cat = 'food';
+}
+// One pin per place: drop same-name duplicates within 200 m (OSM often has a point and a building).
+{
+  const kept = [];
+  for (const f of poi) {
+    const dup = kept.find((g) => norm(g.properties.name) === norm(f.properties.name)
+      && Math.hypot((g.geometry.coordinates[0] - f.geometry.coordinates[0]) * 76000, (g.geometry.coordinates[1] - f.geometry.coordinates[1]) * 111000) < 200);
+    if (!dup) kept.push(f);
+  }
+  poi = kept;
+}
 // Nearest lift for every place; parks also get their outline and are tied to
 // Livigno's official park list by the lift they sit next to.
 const K = Math.cos((46.5 * Math.PI) / 180);
@@ -48,7 +68,7 @@ function segDist(p, a, b) {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy) * 111320;
 }
 const lineDist = (p, cs) => Math.min(...cs.slice(1).map((c, i) => segDist(p, cs[i], c)));
-const lifts = runs.filter((f) => f.properties.kind === 'lift' && f.geometry.type === 'LineString').map((f) => ({
+const lifts = runs.filter((f) => f.properties.kind === 'lift' && f.geometry.type === 'LineString' && (f.properties.name || f.properties.ref)).map((f) => ({
   f, name: f.properties.name, ref: f.properties.ref || (f.properties.name || '').match(/\(([\w]+)\)\s*$/)?.[1],
 }));
 for (const f of poi) {

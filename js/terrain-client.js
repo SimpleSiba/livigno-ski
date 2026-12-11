@@ -62,6 +62,7 @@ function onMessage({ data }) {
   const p = pending.get(data.id);
   if (!p) return;
   pending.delete(data.id);
+  if (data.degraded) terrain.onDegraded?.();
   if (data.error) p.reject(new Error(data.error));
   else p.resolve(data.result);
 }
