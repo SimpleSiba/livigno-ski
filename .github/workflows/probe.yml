@@ -1,0 +1,18 @@
+name: Probe status pages
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (livigno-ski)"
+          curl -sL -A "$UA" https://www.livigno.eu/impianti-di-risalita -o a.html; wc -c a.html
+          grep -o -i -E '.{300}Stato attuale.{200}' a.html | head -3
+          curl -sL -A "$UA" https://www.mottolino.com/inverno/ski-area/impianti-piste/piste-da-sci/ -o m.html; wc -c m.html
+          grep -o -E '.{400}MOTTOLINO</.{300}' m.html | head -2
+          curl -sL -A "$UA" https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno -o c.html; wc -c c.html
+          grep -o -i -E '.{300}(Pista|piste).{300}' c.html | grep -i -E 'aperto|chiuso|open|closed' | head -3
+          grep -o -i -E '.{200}BLESACCIA I.{400}' c.html | head -2
