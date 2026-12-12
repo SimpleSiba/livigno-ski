@@ -3,21 +3,14 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/probe.yml']
-permissions:
-  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
       - run: |
           UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
-          mkdir out && cd out
-          curl -sL -A "$UA" "https://www.carosello3000.com/index.php?option=com_skilift&view=cartinapiste&lang=it&tmpl=component" -o cp.html
-          curl -sL -A "$UA" "https://www.carosello3000.com/images/led-wall/cartina/cartina-inverno-25-26.png" -o cartina.png
-          curl -sL -A "$UA" "https://www.carosello3000.com/images/led-wall/cartina/icone-inverno-25-26.png" -o icone.png
-          ls -la
-      - name: Push to probe branch
-        run: |
-          cd out && git init -q && git checkout -q -b probe && git add -A
-          git -c user.name=bot -c user.email=bot@example.com commit -qm probe
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe
+          for u in https://skitude.com/en/ski-resorts/livigno https://skitude.com/en/resorts/livigno https://skitude.com/en/livigno/slopes https://www.skiresort.info/ski-resort/livigno/snow-report/ https://www.skiresort.info/ski-resort/livigno/lifts-slopes/ https://www.skiresort.info/ski-resort/livigno/liftsandslopes/ https://www.skiresort.info/ski-resort/livigno/test-report/ ; do
+            code=$(curl -sL -A "$UA" -o p.html -w '%{http_code} %{url_effective}' "$u"); echo "=== $u -> $code $(wc -c < p.html)"
+            grep -o -i -E '.{200}(Polvere|Centrale|Canalino).{300}' p.html | head -2
+            grep -o -E 'https?://[^"'"'"' ]*skitude[^"'"'"' ]*(api|json|slope|resort)[^"'"'"' ]*' p.html | sort -u | head -5
+          done
