@@ -109,6 +109,8 @@ export function createStatus({ map }) {
       el.querySelector('button').addEventListener('click', () => (el.hidden = true));
     }
     el.hidden = false;
+    const sc = el.querySelector('.lv-cmap-scroll');
+    requestAnimationFrame(() => { sc.scrollTop = 170; sc.scrollLeft = 300; });
     const note = el.querySelector('.lv-cmap-note');
     try {
       const svg = await (await fetch('data/carosello-map.svg', { cache: 'no-store' })).text();
