@@ -9,13 +9,12 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
+          mkdir out && cd out
           curl -sL -A "$UA" "https://www.carosello3000.com/index.php?option=com_skilift&view=cartinapiste&lang=it&tmpl=component" -o cp.html
-          python3 - <<'PY'
-          import re
-          s=open('cp.html',encoding='utf-8',errors='ignore').read()
-          s2=re.sub(r'\sd="[^"]*"',' d="…"',s)
-          s2=re.sub(r'\spoints="[^"]*"',' points="…"',s2)
-          s2=re.sub(r'\s+',' ',s2)
-          print('paths',len(re.findall(r'<path',s)),'classes',sorted(set(re.findall(r'class="(Kw[^"]*)"',s))))
-          print(s2[:6000])
-          PY
+          curl -sL -A "$UA" "https://www.carosello3000.com/images/led-wall/cartina/cartina-inverno-25-26.png" -o cartina.png
+          curl -sL -A "$UA" "https://www.carosello3000.com/images/led-wall/cartina/icone-inverno-25-26.png" -o icone.png
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cartina
+          path: out
