@@ -9,18 +9,22 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
-          for u in "https://www.carosello3000.com/index.php?option=com_skilift&view=cartinapiste&lang=it&tmpl=component" \
-                   "https://www.carosello3000.com/it/inverno/my3000-live/piste-aperte-livigno" \
-                   "https://www.carosello3000.com/it/inverno/piste-e-aree/piste-da-sci-livigno" \
-                   "https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno"; do
-            curl -sL -A "$UA" "$u" -o p.html; echo "=== $u $(wc -c < p.html) $(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$u")"
-            python3 - <<'PY'
+          curl -sL -A "$UA" "https://www.carosello3000.com/index.php?option=com_skilift&view=cartinapiste&lang=it&tmpl=component" -o cp.html
+          curl -sL -A "$UA" "https://www.mottolino.com/inverno/ski-area/impianti-piste/impianti/" -o mi.html; echo "mottolino impianti $(wc -c < mi.html)"
+          curl -sL -A "$UA" "https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno" -o ci.html
+          python3 - <<'PY'
           import re
-          s=open('p.html',encoding='utf-8',errors='ignore').read()
-          for k in ['Canalino','CANALINO','Diagonale','DIAGONALE','Polvere','POLVERE','Blesaccia','BLESACCIA']:
-              i=s.find(k)
-              if i>=0:
-                  print('--',k,i); print(re.sub(r'\s+',' ',s[max(0,i-500):i+600])); break
-          print('links:', sorted(set(re.findall(r'href="([^"]*(?:pist|live|stato|skilift)[^"]*)"',s)))[:25])
+          s=open('cp.html',encoding='utf-8',errors='ignore').read()
+          t=re.sub(r'\s+',' ',s)
+          print('== cartinapiste stato words:', len(re.findall(r'(?i)aperta|chiusa|aperto|chiuso|open|closed',t)))
+          for k in ['Polvere','polvere','Centrale','centrale']:
+              i=t.find(k)
+              if i>=0: print(t[max(0,i-400):i+500]); break
+          print('scripts/json:', re.findall(r'(?:src|url)\s*[:=]\s*["\']([^"\']+)',t)[:15])
+          m=open('mi.html',encoding='utf-8',errors='ignore').read()
+          print('== mottolino impianti', len(re.findall(r'aria-label="(Aperto|Chiuso)"',m)))
+          for x in re.findall(r'aria-label="(Aperto|Chiuso)"[\s\S]{0,400}?>\s*([^<]{2,60}?)\s*</span>',m)[:12]: print(x)
+          c=re.sub(r'\s+',' ',open('ci.html',encoding='utf-8',errors='ignore').read())
+          i=c.find('AREE FUN'); i=i if i>=0 else c.find('Aree Fun')
+          print('== carosello fun', c[i:i+1500] if i>=0 else 'none')
           PY
-          done
