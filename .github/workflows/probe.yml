@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -14,7 +16,8 @@ jobs:
           curl -sL -A "$UA" "https://www.carosello3000.com/images/led-wall/cartina/cartina-inverno-25-26.png" -o cartina.png
           curl -sL -A "$UA" "https://www.carosello3000.com/images/led-wall/cartina/icone-inverno-25-26.png" -o icone.png
           ls -la
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cartina
-          path: out
+      - name: Push to probe branch
+        run: |
+          cd out && git init -q && git checkout -q -b probe && git add -A
+          git -c user.name=bot -c user.email=bot@example.com commit -qm probe
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" probe
