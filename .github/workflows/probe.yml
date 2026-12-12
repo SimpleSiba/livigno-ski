@@ -9,14 +9,6 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
-          for u in "https://srm.intermaps.com/srm_basic_report/srm_reportdesign_v1.aspx?region_id=2400" "https://iski.cc/en/resorts/2400" "https://iski.cc/en/resorts/2400/slopes" "https://iski.cc/en/resorts/2400/lifts-slopes"; do
-            code=$(curl -sL -A "$UA" -o p.html -w '%{http_code}' "$u"); echo "=== $u -> $code $(wc -c < p.html)"
-            python3 - <<'PY'
-          import re
-          t=re.sub(r'\s+',' ',re.sub(r'<script[\s\S]*?</script>|<style[\s\S]*?</style>','',open('p.html',encoding='utf-8',errors='ignore').read()))
-          for k in ['Polvere','POLVERE','Zuelli','ZUELLI','Centrale','CENTRALE']:
-              i=t.find(k)
-              if i>=0: print(k,'::',re.sub(r'<[^>]+>','|',t[max(0,i-500):i+700])); break
-          print('api:',sorted(set(re.findall(r'https?://[^"\' ]*(?:api|json|srm)[^"\' ]*',open('p.html',encoding='utf-8',errors='ignore').read())))[:10])
-          PY
-          done
+          curl -sL -A "$UA" https://iski.cc/en/resorts/2400 -o r.html
+          grep -o -E 'href="[^"]*"' r.html | sort -u | grep -v -E 'facebook|twitter|instagram|apple|google' | head -60
+          grep -o -i -E '.{100}(Slopes|Lifts) [0-9]+/[0-9]+.{300}' r.html | head -3
