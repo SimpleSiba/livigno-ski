@@ -13,6 +13,7 @@ import { t, setLang, defaultLang, translatePage, getLang } from './i18n.js';
 import * as fmt from './format.js';
 import * as offline from './offline.js';
 import { createPoi, LIVIGNO, CATS } from './poi.js';
+import { createStatus } from './status.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -241,9 +242,12 @@ geolocate.on('error', (e) => showStatus(e.code === 1 ? t('locate.denied') : 'No 
 
 const poi = createPoi({
   map, sheet: $('#sheet-info'), body: $('#info-body'),
-  onShow: () => { info.close(); showInfo(); },
+  onShow: () => { info.close(); showInfo(); statusLine.hidden = true; },
   onStatus: (m) => showStatus(m),
 });
+const liveStatus = createStatus({ map });
+const statusLine = $('#lv-status-line');
+poi.setSummary(() => liveStatus.summary());
 geolocate.on('geolocate', (e) => poi.setPosition([e.coords.longitude, e.coords.latitude]));
 $('#btn-near').addEventListener('click', () => {
   if (!$('#sheet-info').hidden && $('#info-body .lv')) { info.close(); return; }
@@ -327,7 +331,13 @@ map.on('click', (e) => {
   }
   if (hit?.properties.fid) {
     const f = hit.properties.kind === 'run' ? pistes.trail(hit.properties.fid) : pistes.get(hit.properties.fid);
-    if (f) { showInfo(); info.show(f); return; }
+    if (f) {
+      showInfo(); info.show(f);
+      const txt = liveStatus.line(f.properties);
+      statusLine.textContent = txt;
+      statusLine.hidden = !txt;
+      return;
+    }
   }
   showInfo();
   info.showPoint(e.lngLat);

@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell, resort packs and every map tile it has
 // seen, so the map keeps working where the mountain has no signal.
-const VERSION = 'lv17';
+const VERSION = 'lv18';
 const SHELL = `fl-shell-${VERSION}`;
 const DATA = 'fl-data';
 const TILES = 'fl-tiles';
@@ -11,7 +11,7 @@ const SHELL_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/style.js', 'js/terrain.js', 'js/terrain-client.js', 'js/terrain-worker.js',
   'js/pistes.js', 'js/info.js', 'js/gpx.js', 'js/sun.js', 'js/i18n.js', 'js/format.js', 'js/offline.js',
-  'js/sentinel.js', 'js/recent.js', 'js/snowfall.js', 'js/poi.js',
+  'js/sentinel.js', 'js/recent.js', 'js/snowfall.js', 'js/poi.js', 'js/status.js',
   'vendor/maplibre-gl/maplibre-gl.mjs', 'vendor/maplibre-gl/maplibre-gl-worker.mjs', 'vendor/maplibre-gl/maplibre-gl.css',
   'vendor/maplibre-contour/maplibre-contour.mjs',
   'data/resorts.json', 'data/skiareas.json', 'icons/icon.svg', 'icons/icon-192.png',
@@ -114,6 +114,20 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
+    if (url.pathname.endsWith('/data/status.json')) {
+      // Live status: network first, last copy when there's no signal.
+      e.respondWith(isOffline().then(async (off) => {
+        const c = await caches.open(SHELL);
+        if (!off) {
+          try {
+            const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 6000))]);
+            if (res.ok) { c.put('data/status.json', res.clone()); return res; }
+          } catch {}
+        }
+        return (await c.match('data/status.json')) || noNet();
+      }));
+      return;
+    }
     if (req.mode === 'navigate') {
       // Pages: network first so a deploy shows up on the next visit; cache only in
       // offline mode, and fall back to the cache after 4 s on a weak signal.

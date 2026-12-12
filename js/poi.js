@@ -335,7 +335,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     const chips = [['all', '✦', 'All'], ...Object.entries(CATS).map(([k, v]) => [k, v.emoji, v.label])];
     open(`<div class="lv lv-near">
       <h2>${me ? 'Near me' : 'Places'}</h2>
-      <p class="muted lv-state">${me ? `GPS ±${Math.round(acc || 0)} m` : 'Finding your location…'} · ${navigator.onLine && !offline() ? 'Online' : 'Offline'}${generated ? ` · data from ${generated}` : ''}</p>
+      <p class="muted lv-state">${me ? `GPS ±${Math.round(acc || 0)} m` : 'Finding your location…'} · ${navigator.onLine && !offline() ? 'Online' : 'Offline'}${generated ? ` · data from ${generated}` : ''}${summary() ? `<br>${esc(summary())}` : ''}</p>
       <details class="lv-more lv-set"${settingsOpen ? ' open' : ''}><summary>Settings</summary>
       <div class="lv-seg" role="radiogroup" aria-label="Ski mode"><span>Ski mode</span>${[['1', 'On'], ['0', 'Off']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${String(ski) === String(k === '1')}" data-ski="${k}">${l}</button>`).join('')}</div>
       <div class="lv-seg" role="radiogroup" aria-label="Icons on the map"><span>Icons on map</span>${[['off', 'Hide'], ['near', 'Close up'], ['far', 'Also far']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${mode === k}" data-m="${k}">${l}</button>`).join('')}</div></details>
@@ -388,7 +388,9 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   };
 
   let packHandler = null;
+  let summary = () => '';
   return {
+    setSummary: (fn) => (summary = fn),
     favList, toggleFav, goTo, search, isFav,
     showNear, show, fetchLivigno, parksHtml,
     setPosition: (lngLat) => (me = lngLat),
