@@ -102,13 +102,20 @@ export function createStatus({ map }) {
     if (!el) {
       el = document.createElement('div');
       el.id = 'lv-cmap';
-      el.innerHTML = `<div class="lv-cmap-bar"><strong>Carosello 3000 · official live piste map</strong><button type="button" aria-label="Close">✕</button></div>
+      el.innerHTML = `<div class="lv-cmap-bar"><strong>Carosello live map</strong><span class="lv-cmap-btns"><button type="button" class="lv-split" aria-label="Show next to our map">⬒ Split</button><button type="button" class="lv-close" aria-label="Close">✕</button></span></div>
         <div class="lv-cmap-scroll"><div class="lv-cmap-img"><img src="data/carosello-map.png" alt=""><img src="data/carosello-icons.png" alt=""><div class="lv-cmap-svg"></div></div></div>
         <p class="lv-cmap-note"></p>`;
       document.body.appendChild(el);
-      el.querySelector('button').addEventListener('click', () => (el.hidden = true));
+      el.querySelector('.lv-close').addEventListener('click', () => { el.hidden = true; setSplit(false, false); });
+      el.querySelector('.lv-split').addEventListener('click', () => setSplit(!document.body.classList.contains('lv-split'), true));
     }
     el.hidden = false;
+    let pref = true;
+    try { pref = localStorage.getItem('lv.split') !== '0'; } catch {}
+    setSplit(pref, false);
+    // Free our map: close the places / run card that opened the viewer.
+    const sheet = document.getElementById('sheet-info');
+    if (sheet) { sheet.hidden = true; document.body.classList.remove('has-info'); }
     const sc = el.querySelector('.lv-cmap-scroll');
     requestAnimationFrame(() => { sc.scrollTop = 170; sc.scrollLeft = 300; });
     const note = el.querySelector('.lv-cmap-note');
@@ -116,10 +123,21 @@ export function createStatus({ map }) {
       const svg = await (await fetch('data/carosello-map.svg', { cache: 'no-store' })).text();
       el.querySelector('.lv-cmap-svg').innerHTML = svg;
       const m = data?.caroselloMap;
-      note.innerHTML = `<span class="o"></span> open <span class="c"></span> closed · ${m ? `${m.open}/${m.shapes} run areas open · ` : ''}${fresh() ? `as of ${time()}` : `last known ${time()}, may be out of date`} · from carosello3000.com. Covers Carosello 3000, Costaccia, Valandrea and Fontane. Pinch to zoom.`;
+      note.innerHTML = `<span class="o"></span> open <span class="c"></span> closed · ${m ? `${m.open}/${m.shapes} run areas open · ` : ''}${fresh() ? `as of ${time()}` : `last known ${time()}, may be out of date`} · carosello3000.com<span class="lv-long"> · covers Carosello 3000, Costaccia, Valandrea and Fontane · pinch to zoom</span>`;
     } catch {
       note.textContent = 'Map not saved on this phone yet. Open it once with internet.';
     }
   }
+  // Split screen: the official map on top (portrait) or on the left (landscape),
+  // our map with your location in the other half.
+  function setSplit(on, remember) {
+    document.body.classList.toggle('lv-split', on);
+    const b = document.querySelector('#lv-cmap .lv-split');
+    if (b) b.textContent = on ? '⛶ Full' : '⬒ Split';
+    if (remember) { try { localStorage.setItem('lv.split', on ? '1' : '0'); } catch {} }
+    requestAnimationFrame(() => map.resize());
+  }
+  window.addEventListener('orientationchange', () => setTimeout(() => map.resize(), 300));
+
   return { line, summary, apply, load, area, time, fresh, openMap };
 }

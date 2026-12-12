@@ -455,3 +455,20 @@ body.ski-mode .topbar { right: 88px; }
 .lv-cmap-note span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
 .lv-cmap-note .o { background: #2fbf4a; } .lv-cmap-note .c { background: #e03131; }
 .lv-status-line .btn { margin-top: 8px; }
+.lv-cmap-btns { display: flex; gap: 8px; }
+.lv-cmap-bar .lv-split { min-height: 44px; padding: 0 14px; border-radius: 22px; font: inherit; font-weight: 700; background: #222; color: #fff; border: 2px solid #fff; }
+/* Split screen: portrait = official map on top, ours below; landscape = side by side. */
+body.lv-split #lv-cmap { inset: 0 0 auto 0; height: 44dvh; border-bottom: 3px solid #fff; }
+body.lv-split .lv-cmap-bar { padding-top: calc(env(safe-area-inset-top) + 4px); padding-bottom: 4px; }
+body.lv-split .lv-cmap-note { padding: 4px 12px 6px; font-size: 12px; }
+body.lv-split .map { top: 44dvh; }
+body.lv-split .topbar, body.lv-split .rail { top: calc(44dvh + 10px); }
+body.lv-split .rail { gap: 8px; }
+body.lv-split .fab, body.ski-mode.lv-split .fab { width: 48px; height: 48px; }
+@media (orientation: landscape) {
+  body.lv-split #lv-cmap { inset: 0 auto 0 0; width: 50vw; height: auto; border-bottom: 0; border-right: 3px solid #fff; }
+  body.lv-split .map { top: 0; left: 50vw; }
+  body.lv-split .topbar { top: var(--top); left: calc(50vw + 12px); }
+  body.lv-split .rail { top: var(--top); }
+}
+body.lv-split .lv-long { display: none; }
