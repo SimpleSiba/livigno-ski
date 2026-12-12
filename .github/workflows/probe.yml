@@ -1,0 +1,26 @@
+name: Probe status pages
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
+          for u in "https://www.carosello3000.com/index.php?option=com_skilift&view=cartinapiste&lang=it&tmpl=component" \
+                   "https://www.carosello3000.com/it/inverno/my3000-live/piste-aperte-livigno" \
+                   "https://www.carosello3000.com/it/inverno/piste-e-aree/piste-da-sci-livigno" \
+                   "https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno"; do
+            curl -sL -A "$UA" "$u" -o p.html; echo "=== $u $(wc -c < p.html) $(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$u")"
+            python3 - <<'PY'
+          import re
+          s=open('p.html',encoding='utf-8',errors='ignore').read()
+          for k in ['Canalino','CANALINO','Diagonale','DIAGONALE','Polvere','POLVERE','Blesaccia','BLESACCIA']:
+              i=s.find(k)
+              if i>=0:
+                  print('--',k,i); print(re.sub(r'\s+',' ',s[max(0,i-500):i+600])); break
+          print('links:', sorted(set(re.findall(r'href="([^"]*(?:pist|live|stato|skilift)[^"]*)"',s)))[:25])
+          PY
+          done
