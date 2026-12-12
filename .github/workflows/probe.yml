@@ -10,12 +10,16 @@ jobs:
       - run: |
           UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
           curl -sL -A "$UA" https://www.livigno.eu/impianti-di-risalita -o a.html
-          echo "== livigno.eu urls"; grep -o -E '(https?:)?//[^"'"'"' ]*(api|json|infolive|impiant|lift|skiarea|feratel|skiline|skitude)[^"'"'"' ]*' a.html | sort -u | head -30
-          echo "== stato"; grep -c -i "stato" a.html; grep -o -i -E '.{150}(CASSANA|Cassana).{150}' a.html | head -3
-          curl -sL -A "$UA" https://www.skipasslivigno.com/it/impianti-e-piste/ -o s.html; wc -c s.html
-          echo "== skipass stato"; grep -o -i -E '.{200}Stato attuale.{250}' s.html | head -3
-          echo "== skipass urls"; grep -o -E '(https?:)?//[^"'"'"' ]*(api|json|ajax|wp-json|status|skitude)[^"'"'"' ]*' s.html | sort -u | head -20
           curl -sL -A "$UA" https://www.mottolino.com/inverno/ski-area/impianti-piste/piste-da-sci/ -o m.html
-          echo "== mottolino"; grep -o -i -E '.{300}PEMONTE 2.{300}' m.html | head -2
           curl -sL -A "$UA" https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno -o c.html
-          echo "== carosello"; grep -o -i -E '.{100}FEDERIA.{500}' c.html | tail -2
+          python3 - <<'PY'
+          import re,html
+          for f,keys in [('a.html',['attuale']),('m.html',['PEMONTE','Pemonte']),('c.html',['FEDERIA','Federia'])]:
+              s=open(f,encoding='utf-8',errors='ignore').read()
+              for k in keys:
+                  i=s.find(k)
+                  print('==',f,k,i)
+                  if i>=0: print(s[max(0,i-700):i+500].replace('\n',' '))
+              # also any json-ish data
+              for m in re.findall(r'(https?://[^"\' ]+\.(?:json|php)[^"\' ]*)', s)[:10]: print('URL',m)
+          PY
