@@ -9,9 +9,14 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
-          for u in https://winter.intermaps.com/livigno https://winter.intermaps.com/livigno_v3 https://winter.intermaps.com/livigno/data?lang=en https://winter.intermaps.com/livigno_v3/data?lang=en \
-                   https://winter.intermaps.com/carosello3000 https://winter.intermaps.com/mottolino https://www.iski.cc/en/livigno https://www.skiresort.info/ski-resort/livigno/lift-status/ ; do
+          for u in "https://srm.intermaps.com/srm_basic_report/srm_reportdesign_v1.aspx?region_id=2400" "https://iski.cc/en/resorts/2400" "https://iski.cc/en/resorts/2400/slopes" "https://iski.cc/en/resorts/2400/lifts-slopes"; do
             code=$(curl -sL -A "$UA" -o p.html -w '%{http_code}' "$u"); echo "=== $u -> $code $(wc -c < p.html)"
-            grep -o -i -E '.{120}(Polvere|Centrale|Zuelli).{200}' p.html | head -2
-            grep -o -E '"(status|state|opened|open)"\s*:\s*[^,]{1,20}' p.html | sort | uniq -c | head -5
+            python3 - <<'PY'
+          import re
+          t=re.sub(r'\s+',' ',re.sub(r'<script[\s\S]*?</script>|<style[\s\S]*?</style>','',open('p.html',encoding='utf-8',errors='ignore').read()))
+          for k in ['Polvere','POLVERE','Zuelli','ZUELLI','Centrale','CENTRALE']:
+              i=t.find(k)
+              if i>=0: print(k,'::',re.sub(r'<[^>]+>','|',t[max(0,i-500):i+700])); break
+          print('api:',sorted(set(re.findall(r'https?://[^"\' ]*(?:api|json|srm)[^"\' ]*',open('p.html',encoding='utf-8',errors='ignore').read())))[:10])
+          PY
           done
