@@ -31,19 +31,6 @@ try {
   while ((x = re.exec(m))) runs[x[3].trim()] = { open: x[1] === 'Aperto', side: 'Mottolino', no: x[2] };
 } catch (err) { console.error('runs', err.message); }
 
-// Which lifts serve which runs (official table), so runs with no published
-// status get a status from their lifts. Covers Carosello and the town side.
-const runLifts = {};
-try {
-  const h = await get('https://www.skipasslivigno.com/en/lifts-and-slopes/');
-  for (const row of h.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
-    const cells = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => text(c[1]));
-    if (cells.length < 4 || !/^\d+[ab]?$/i.test(cells[0])) continue;
-    const name = cells[2];
-    (runLifts[name] ||= []).includes(cells[0].toLowerCase()) || runLifts[name].push(cells[0].toLowerCase());
-  }
-} catch (err) { console.error('runLifts', err.message); }
-
 // Fun areas (The Beach snowpark, Kids Cross) from Carosello 3000's own page.
 const areas = {};
 try {
@@ -53,8 +40,26 @@ try {
   for (const m of part.matchAll(/THE BEACH\s*-\s*(Snowpark|Kids Cross)\s+(Aperto|Chiuso)\s+(Aperto|Chiuso)/g)) areas[`The Beach - ${m[1]}`] = { open: m[2] === 'Aperto', season: m[3] === 'Aperto' };
 } catch (err) { console.error('areas', err.message); }
 
+// Carosello 3000's official live piste map: run shapes coloured open/closed by
+// the resort. The shapes carry no run names, so the app shows the map itself.
+let caroselloMap = null;
+try {
+  const h = await get('https://www.carosello3000.com/index.php?option=com_skilift&view=cartinapiste&lang=it&tmpl=component');
+  const piste = h.slice(h.indexOf('<svg class="kwPiste'));
+  const shapes = [...piste.slice(0, piste.indexOf('</svg>')).matchAll(/<path d="([^"]+)" class="KwShapeArea(Aperto|Chiuso)"/g)];
+  const imp = h.slice(h.indexOf('<!-- Impianti -->'));
+  const lines = [...imp.slice(0, imp.indexOf('</svg>')).matchAll(/<polyline points="([^"]+)" class="\s*Kw(Aperto|Chiuso)/g)];
+  const img = h.match(/<img src="(\/images\/led-wall\/cartina\/cartina-[^"?]+)/)?.[1];
+  const icons = h.match(/<img src="(\/images\/led-wall\/cartina\/icone-[^"?]+)/)?.[1];
+  if (shapes.length) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 768">${shapes.map((m) => `<path d="${m[1]}" class="${m[2] === 'Aperto' ? 'o' : 'c'}"/>`).join('')}${lines.map((m) => `<polyline points="${m[1]}" class="l${m[2] === 'Aperto' ? 'o' : 'c'}"/>`).join('')}</svg>`;
+    writeFileSync('data/carosello-map.svg', svg);
+    caroselloMap = { shapes: shapes.length, open: shapes.filter((m) => m[2] === 'Aperto').length, img: img && `https://www.carosello3000.com${img}`, icons: icons && `https://www.carosello3000.com${icons}` };
+  }
+} catch (err) { console.error('carosello map', err.message); }
+
 const nl = Object.keys(lifts).length, nr = Object.keys(runs).length;
 console.log(`lifts ${nl} (${Object.values(lifts).filter((l) => l.open).length} open), runs ${nr} (${Object.values(runs).filter((r) => r.open).length} open)`);
 if (nl < 20) { console.error('Too few lifts parsed, keeping the old file'); process.exit(0); }
-console.log(`runLifts ${Object.keys(runLifts).length}, areas ${JSON.stringify(areas)}`);
-writeFileSync('data/status.json', JSON.stringify({ checked: new Date().toISOString(), lifts, runs, runLifts, areas }));
+console.log(`areas ${JSON.stringify(areas)}, carosello map ${JSON.stringify(caroselloMap)}`);
+writeFileSync('data/status.json', JSON.stringify({ checked: new Date().toISOString(), lifts, runs, areas, caroselloMap }));

@@ -25,13 +25,7 @@ export function createStatus({ map }) {
         const hit = match(runIndex());
         return hit ? { ...hit[1], kind: 'run' } : null;
       }
-      // Carosello and town runs: no published status, so judge by the lifts that serve them.
-      const hit = match(Object.entries(data.runLifts || {}).map(([k, v]) => [n(k), v]));
-      if (!hit) return null;
-      const ls = hit[1].map((r) => [r, data.lifts[r]]).filter(([, l]) => l);
-      if (!ls.length) return null;
-      const open = ls.filter(([, l]) => l.open).map(([r]) => r);
-      return { open: open.length > 0, derived: true, via: open.length ? open : ls.map(([r]) => r), kind: 'run' };
+      return null; // west side: no named run status published; see the official map
     }
     return null;
   }
@@ -59,7 +53,7 @@ export function createStatus({ map }) {
       if (!f.geometry || f.geometry.type === 'Point') continue;
       const c = f.geometry.type === 'LineString' ? f.geometry.coordinates[0] : f.geometry.coordinates?.[0]?.[0];
       const s = forFeature({ ...p, _lon: c?.[0] });
-      if (s && !s.open) closed.push({ type: 'Feature', properties: { stale: stale || !!s.derived }, geometry: f.geometry.type === 'Polygon' ? { type: 'LineString', coordinates: f.geometry.coordinates[0] } : f.geometry });
+      if (s && !s.open) closed.push({ type: 'Feature', properties: { stale }, geometry: f.geometry.type === 'Polygon' ? { type: 'LineString', coordinates: f.geometry.coordinates[0] } : f.geometry });
     }
     map.getSource('status').setData({ type: 'FeatureCollection', features: closed });
   }
@@ -76,9 +70,8 @@ export function createStatus({ map }) {
     if (!data) return '';
     if (p.kind === 'run') {
       const s = forFeature(p);
-      if (!s) return 'No live status for this run. Check the piste board.';
+      if (!s) return east(p) ? 'No official status for this run.' : 'MAP';
       const when = fresh() ? ` · as of ${time()}` : ` · last known ${time()}, may be out of date`;
-      if (s.derived) return `${s.open ? `🟢 Probably open: lift ${s.via.join(' / ')} is running` : `🔴 Probably closed: lift ${s.via.join(' / ')} closed`}${when}`;
       return `${s.open ? '🟢 Open' : '🔴 Closed'}${when}`;
     }
     const s = forFeature(p);
@@ -101,5 +94,30 @@ export function createStatus({ map }) {
   window.addEventListener('online', load);
 
   const area = (k) => data?.areas?.[k] || null;
-  return { line, summary, apply, load, area, time, fresh };
+
+  // Carosello 3000's own live piste map (west side): the resort colours each
+  // run shape open or closed; the shapes have no names, so show the map itself.
+  async function openMap() {
+    let el = document.getElementById('lv-cmap');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'lv-cmap';
+      el.innerHTML = `<div class="lv-cmap-bar"><strong>Carosello 3000 · official live piste map</strong><button type="button" aria-label="Close">✕</button></div>
+        <div class="lv-cmap-scroll"><div class="lv-cmap-img"><img src="data/carosello-map.png" alt=""><img src="data/carosello-icons.png" alt=""><div class="lv-cmap-svg"></div></div></div>
+        <p class="lv-cmap-note"></p>`;
+      document.body.appendChild(el);
+      el.querySelector('button').addEventListener('click', () => (el.hidden = true));
+    }
+    el.hidden = false;
+    const note = el.querySelector('.lv-cmap-note');
+    try {
+      const svg = await (await fetch('data/carosello-map.svg', { cache: 'no-store' })).text();
+      el.querySelector('.lv-cmap-svg').innerHTML = svg;
+      const m = data?.caroselloMap;
+      note.innerHTML = `<span class="o"></span> open <span class="c"></span> closed · ${m ? `${m.open}/${m.shapes} run areas open · ` : ''}${fresh() ? `as of ${time()}` : `last known ${time()}, may be out of date`} · from carosello3000.com. Covers Carosello 3000, Costaccia, Valandrea and Fontane. Pinch to zoom.`;
+    } catch {
+      note.textContent = 'Map not saved on this phone yet. Open it once with internet.';
+    }
+  }
+  return { line, summary, apply, load, area, time, fresh, openMap };
 }

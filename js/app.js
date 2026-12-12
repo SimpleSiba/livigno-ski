@@ -249,6 +249,7 @@ const liveStatus = createStatus({ map });
 const statusLine = $('#lv-status-line');
 poi.setSummary(() => liveStatus.summary());
 poi.setArea((k) => liveStatus.area(k));
+poi.setMapOpener(() => liveStatus.openMap());
 geolocate.on('geolocate', (e) => poi.setPosition([e.coords.longitude, e.coords.latitude]));
 $('#btn-near').addEventListener('click', () => {
   if (!$('#sheet-info').hidden && $('#info-body .lv')) { info.close(); return; }
@@ -336,7 +337,10 @@ map.on('click', (e) => {
       showInfo(); info.show(f);
       const g = f.geometry, c0 = g.type === 'LineString' ? g.coordinates[0] : g.type === 'MultiLineString' ? g.coordinates[0][0] : g.coordinates?.[0]?.[0];
       const txt = liveStatus.line({ ...f.properties, _lon: c0?.[0] });
-      statusLine.textContent = txt;
+      if (txt === 'MAP') {
+        statusLine.innerHTML = 'No official status for this single run. <button type="button" class="btn" id="lv-cmap-open">Carosello live piste map</button>';
+        statusLine.querySelector('#lv-cmap-open').addEventListener('click', () => liveStatus.openMap());
+      } else statusLine.textContent = txt;
       statusLine.hidden = !txt;
       return;
     }

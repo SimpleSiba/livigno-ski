@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell, resort packs and every map tile it has
 // seen, so the map keeps working where the mountain has no signal.
-const VERSION = 'lv19';
+const VERSION = 'lv20';
 const SHELL = `fl-shell-${VERSION}`;
 const DATA = 'fl-data';
 const TILES = 'fl-tiles';
@@ -17,7 +17,7 @@ const SHELL_FILES = [
   'data/resorts.json', 'data/skiareas.json', 'icons/icon.svg', 'icons/icon-192.png',
 ];
 
-const LIVIGNO_FILES = ['data/packs/livigno.json', 'data/livigno-poi.json'];
+const LIVIGNO_FILES = ['data/packs/livigno.json', 'data/livigno-poi.json', 'data/carosello-map.png', 'data/carosello-icons.png'];
 
 // Offline mode (set from the app): answer from cache only, never wait on the network.
 let offlineMode = null;
@@ -114,17 +114,17 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
-    if (url.pathname.endsWith('/data/status.json')) {
+    if (url.pathname.endsWith('/data/status.json') || url.pathname.endsWith('/data/carosello-map.svg')) {
       // Live status: network first, last copy when there's no signal.
       e.respondWith(isOffline().then(async (off) => {
         const c = await caches.open(SHELL);
         if (!off) {
           try {
             const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 6000))]);
-            if (res.ok) { c.put('data/status.json', res.clone()); return res; }
+            if (res.ok) { c.put(req.url, res.clone()); return res; }
           } catch {}
         }
-        return (await c.match('data/status.json')) || noNet();
+        return (await c.match(req.url, { ignoreSearch: true })) || noNet();
       }));
       return;
     }

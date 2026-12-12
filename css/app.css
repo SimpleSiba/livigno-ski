@@ -438,3 +438,20 @@ body.ski-mode .topbar { right: 88px; }
 .lv-favrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 2px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--ink); font: inherit; text-align: left; min-height: 56px; }
 .lv-x { margin-left: auto; padding: 8px 12px; color: var(--ink-2); font-size: 18px; }
 .lv-status-line { margin: 10px 0 0; font-weight: 700; font-size: 16px; }
+#lv-cmap { position: fixed; inset: 0; z-index: 50; background: #000; color: #fff; display: flex; flex-direction: column; }
+#lv-cmap[hidden] { display: none; }
+.lv-cmap-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) 14px 10px; }
+.lv-cmap-bar button { min-width: 48px; min-height: 48px; font-size: 22px; background: #222; color: #fff; border: 2px solid #fff; border-radius: 50%; }
+.lv-cmap-scroll { flex: 1; overflow: auto; touch-action: pan-x pan-y pinch-zoom; }
+.lv-cmap-img { position: relative; width: 1536px; max-width: none; }
+.lv-cmap-img img, .lv-cmap-svg, .lv-cmap-svg svg { position: absolute; inset: 0; width: 1536px; height: 768px; }
+.lv-cmap-img img:first-child { position: relative; display: block; }
+.lv-cmap-svg path.o { fill: #2fbf4a; fill-opacity: .6; }
+.lv-cmap-svg path.c { fill: #e03131; fill-opacity: .55; }
+.lv-cmap-svg polyline { fill: none; stroke-width: 3; }
+.lv-cmap-svg polyline.lo { stroke: #2fbf4a; }
+.lv-cmap-svg polyline.lc { stroke: #e03131; stroke-dasharray: 6 4; }
+.lv-cmap-note { padding: 10px 14px calc(env(safe-area-inset-bottom) + 12px); margin: 0; font-size: 14px; }
+.lv-cmap-note span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+.lv-cmap-note .o { background: #2fbf4a; } .lv-cmap-note .c { background: #e03131; }
+.lv-status-line .btn { margin-top: 8px; }

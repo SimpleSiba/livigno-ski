@@ -336,6 +336,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     open(`<div class="lv lv-near">
       <h2>${me ? 'Near me' : 'Places'}</h2>
       <p class="muted lv-state">${me ? `GPS ±${Math.round(acc || 0)} m` : 'Finding your location…'} · ${navigator.onLine && !offline() ? 'Online' : 'Offline'}${generated ? ` · data from ${generated}` : ''}${summary() ? `<br>${esc(summary())}` : ''}</p>
+      <div class="lv-links"><button type="button" class="btn" id="lv-cmap-btn">Carosello live piste map</button></div>
       <details class="lv-more lv-set"${settingsOpen ? ' open' : ''}><summary>Settings</summary>
       <div class="lv-seg" role="radiogroup" aria-label="Ski mode"><span>Ski mode</span>${[['1', 'On'], ['0', 'Off']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${String(ski) === String(k === '1')}" data-ski="${k}">${l}</button>`).join('')}</div>
       <div class="lv-seg" role="radiogroup" aria-label="Icons on the map"><span>Icons on map</span>${[['off', 'Hide'], ['near', 'Close up'], ['far', 'Also far']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${mode === k}" data-m="${k}">${l}</button>`).join('')}</div></details>
@@ -349,6 +350,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { setFilter(b.dataset.f); showNear(); }));
     bindParks();
     body.querySelector('.lv-set')?.addEventListener('toggle', (e) => (settingsOpen = e.target.open));
+    body.querySelector('#lv-cmap-btn')?.addEventListener('click', () => mapOpener?.());
     body.querySelectorAll('[data-ski]').forEach((b) => b.addEventListener('click', () => {
       ski = b.dataset.ski === '1';
       try { localStorage.setItem('lv.ski', ski ? '1' : '0'); } catch {}
@@ -390,7 +392,9 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
   let packHandler = null;
   let summary = () => '';
   let areaOf = () => null;
+  let mapOpener = null;
   return {
+    setMapOpener: (fn) => (mapOpener = fn),
     setArea: (fn) => (areaOf = fn),
     setSummary: (fn) => (summary = fn),
     favList, toggleFav, goTo, search, isFav,
