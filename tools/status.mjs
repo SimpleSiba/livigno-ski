@@ -31,7 +31,30 @@ try {
   while ((x = re.exec(m))) runs[x[3].trim()] = { open: x[1] === 'Aperto', side: 'Mottolino', no: x[2] };
 } catch (err) { console.error('runs', err.message); }
 
+// Which lifts serve which runs (official table), so runs with no published
+// status get a status from their lifts. Covers Carosello and the town side.
+const runLifts = {};
+try {
+  const h = await get('https://www.skipasslivigno.com/en/lifts-and-slopes/');
+  for (const row of h.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const cells = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => text(c[1]));
+    if (cells.length < 4 || !/^\d+[ab]?$/i.test(cells[0])) continue;
+    const name = cells[2];
+    (runLifts[name] ||= []).includes(cells[0].toLowerCase()) || runLifts[name].push(cells[0].toLowerCase());
+  }
+} catch (err) { console.error('runLifts', err.message); }
+
+// Fun areas (The Beach snowpark, Kids Cross) from Carosello 3000's own page.
+const areas = {};
+try {
+  const c = text(await get('https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno'));
+  const i = c.indexOf('AREE FUN');
+  const part = i >= 0 ? c.slice(i, i + 3000) : '';
+  for (const m of part.matchAll(/(THE BEACH\s*-\s*(?:Snowpark|Kids Cross)|[A-Z][A-Z' ]{3,30}\s*-\s*[A-Za-z ]+?)\s+(Aperto|Chiuso)\s+(Aperto|Chiuso)/g)) areas[m[1].replace(/\s+/g, ' ').trim()] = { open: m[2] === 'Aperto', season: m[3] === 'Aperto' };
+} catch (err) { console.error('areas', err.message); }
+
 const nl = Object.keys(lifts).length, nr = Object.keys(runs).length;
 console.log(`lifts ${nl} (${Object.values(lifts).filter((l) => l.open).length} open), runs ${nr} (${Object.values(runs).filter((r) => r.open).length} open)`);
 if (nl < 20) { console.error('Too few lifts parsed, keeping the old file'); process.exit(0); }
-writeFileSync('data/status.json', JSON.stringify({ checked: new Date().toISOString(), lifts, runs }));
+console.log(`runLifts ${Object.keys(runLifts).length}, areas ${JSON.stringify(areas)}`);
+writeFileSync('data/status.json', JSON.stringify({ checked: new Date().toISOString(), lifts, runs, runLifts, areas }));
