@@ -8,11 +8,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          UA="Mozilla/5.0 (livigno-ski)"
-          curl -sL -A "$UA" https://www.livigno.eu/impianti-di-risalita -o a.html; wc -c a.html
-          grep -o -i -E '.{300}Stato attuale.{200}' a.html | head -3
-          curl -sL -A "$UA" https://www.mottolino.com/inverno/ski-area/impianti-piste/piste-da-sci/ -o m.html; wc -c m.html
-          grep -o -E '.{400}MOTTOLINO</.{300}' m.html | head -2
-          curl -sL -A "$UA" https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno -o c.html; wc -c c.html
-          grep -o -i -E '.{300}(Pista|piste).{300}' c.html | grep -i -E 'aperto|chiuso|open|closed' | head -3
-          grep -o -i -E '.{200}BLESACCIA I.{400}' c.html | head -2
+          UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
+          curl -sL -A "$UA" https://www.livigno.eu/impianti-di-risalita -o a.html
+          echo "== livigno.eu urls"; grep -o -E '(https?:)?//[^"'"'"' ]*(api|json|infolive|impiant|lift|skiarea|feratel|skiline|skitude)[^"'"'"' ]*' a.html | sort -u | head -30
+          echo "== stato"; grep -c -i "stato" a.html; grep -o -i -E '.{150}(CASSANA|Cassana).{150}' a.html | head -3
+          curl -sL -A "$UA" https://www.skipasslivigno.com/it/impianti-e-piste/ -o s.html; wc -c s.html
+          echo "== skipass stato"; grep -o -i -E '.{200}Stato attuale.{250}' s.html | head -3
+          echo "== skipass urls"; grep -o -E '(https?:)?//[^"'"'"' ]*(api|json|ajax|wp-json|status|skitude)[^"'"'"' ]*' s.html | sort -u | head -20
+          curl -sL -A "$UA" https://www.mottolino.com/inverno/ski-area/impianti-piste/piste-da-sci/ -o m.html
+          echo "== mottolino"; grep -o -i -E '.{300}PEMONTE 2.{300}' m.html | head -2
+          curl -sL -A "$UA" https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno -o c.html
+          echo "== carosello"; grep -o -i -E '.{100}FEDERIA.{500}' c.html | tail -2
