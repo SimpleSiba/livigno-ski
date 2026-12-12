@@ -1,0 +1,17 @@
+name: Probe status pages
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36"
+          for u in https://winter.intermaps.com/livigno https://winter.intermaps.com/livigno_v3 https://winter.intermaps.com/livigno/data?lang=en https://winter.intermaps.com/livigno_v3/data?lang=en \
+                   https://winter.intermaps.com/carosello3000 https://winter.intermaps.com/mottolino https://www.iski.cc/en/livigno https://www.skiresort.info/ski-resort/livigno/lift-status/ ; do
+            code=$(curl -sL -A "$UA" -o p.html -w '%{http_code}' "$u"); echo "=== $u -> $code $(wc -c < p.html)"
+            grep -o -i -E '.{120}(Polvere|Centrale|Zuelli).{200}' p.html | head -2
+            grep -o -E '"(status|state|opened|open)"\s*:\s*[^,]{1,20}' p.html | sort | uniq -c | head -5
+          done
