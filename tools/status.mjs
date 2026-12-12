@@ -48,7 +48,7 @@ try {
   const piste = h.slice(h.indexOf('<svg class="kwPiste'));
   const shapes = [...piste.slice(0, piste.indexOf('</svg>')).matchAll(/<path d="([^"]+)" class="KwShapeArea(Aperto|Chiuso)"/g)];
   const imp = h.slice(h.indexOf('<!-- Impianti -->'));
-  const lines = [...imp.slice(0, imp.indexOf('</svg>')).matchAll(/<polyline points="([^"]+)" class="\s*Kw(Aperto|Chiuso)/g)];
+  const lines = [...imp.slice(0, imp.indexOf('</svg>')).matchAll(/<polyline points="([^"]+)"\s+class="\s*Kw(Aperto|Chiuso)/g)];
   const img = h.match(/<img src="(\/images\/led-wall\/cartina\/cartina-[^"?]+)/)?.[1];
   const icons = h.match(/<img src="(\/images\/led-wall\/cartina\/icone-[^"?]+)/)?.[1];
   if (shapes.length) {
