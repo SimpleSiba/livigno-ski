@@ -50,7 +50,7 @@ try {
   const c = text(await get('https://www.carosello3000.com/it/inverno/my3000-live/impianti-aperti-livigno'));
   const i = c.indexOf('AREE FUN');
   const part = i >= 0 ? c.slice(i, i + 3000) : '';
-  for (const m of part.matchAll(/(THE BEACH\s*-\s*(?:Snowpark|Kids Cross)|[A-Z][A-Z' ]{3,30}\s*-\s*[A-Za-z ]+?)\s+(Aperto|Chiuso)\s+(Aperto|Chiuso)/g)) areas[m[1].replace(/\s+/g, ' ').trim()] = { open: m[2] === 'Aperto', season: m[3] === 'Aperto' };
+  for (const m of part.matchAll(/THE BEACH\s*-\s*(Snowpark|Kids Cross)\s+(Aperto|Chiuso)\s+(Aperto|Chiuso)/g)) areas[`The Beach - ${m[1]}`] = { open: m[2] === 'Aperto', season: m[3] === 'Aperto' };
 } catch (err) { console.error('areas', err.message); }
 
 const nl = Object.keys(lifts).length, nr = Object.keys(runs).length;

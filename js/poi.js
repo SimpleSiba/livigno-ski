@@ -267,7 +267,7 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
     const title = titleOf(p);
     const d = me && coords ? fmtD(haversine(me, coords)) : '';
     const rows = [
-      ['Status', k?.closed ? 'Closed this season' : k?.status || ''], ['Hours', k?.hours || e?.hours],
+      ['Status', k?.closed ? 'Closed this season' : k?.id === 'beach' && areaOf('The Beach - Snowpark') ? (areaOf('The Beach - Snowpark').season ? (areaOf('The Beach - Snowpark').open ? 'Open now (live)' : 'Closed right now (live)') : 'Not open yet this season (live)') : k?.status || ''], ['Hours', k?.hours || e?.hours],
       ['Level', k?.level], ['Where', k?.side || e?.side], ['Food', k?.food], ['Altitude', e && `${e.ele} m`],
       ['Type', p.cat === 'park' ? '' : String(p.kind).replace(/_/g, ' ')], ['Distance', d],
       ['Nearest lift', p.lift && (p.liftM > 15 ? `${p.lift} · ${fmtD(p.liftM)}` : p.lift)],
@@ -389,7 +389,9 @@ export function createPoi({ map, sheet, body, onShow, onStatus }) {
 
   let packHandler = null;
   let summary = () => '';
+  let areaOf = () => null;
   return {
+    setArea: (fn) => (areaOf = fn),
     setSummary: (fn) => (summary = fn),
     favList, toggleFav, goTo, search, isFav,
     showNear, show, fetchLivigno, parksHtml,

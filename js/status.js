@@ -9,6 +9,7 @@ const MOTTOLINO_LON = 10.145; // Mottolino is the east side of the valley; only 
 
 export function createStatus({ map }) {
   let data = null;
+  const east = (p) => (p._lon ?? 0) >= MOTTOLINO_LON;
   const runIndex = () => Object.keys(data?.runs || {}).map((k) => [n(k), data.runs[k]]);
 
   function forFeature(p) {
@@ -19,9 +20,18 @@ export function createStatus({ map }) {
     }
     if (p.kind === 'run' && p.name) {
       const name = n(p.name);
-      const runs = runIndex();
-      const hit = runs.find(([k]) => k === name) || runs.find(([k]) => name.startsWith(`${k} `)) || runs.find(([k]) => k.length >= 6 && k.startsWith(name));
-      return hit ? { ...hit[1], kind: 'run' } : null;
+      const match = (keys) => keys.find(([k]) => k === name) || keys.find(([k]) => name.startsWith(`${k} `)) || keys.find(([k]) => k.length >= 6 && k.startsWith(name));
+      if (east(p)) {
+        const hit = match(runIndex());
+        return hit ? { ...hit[1], kind: 'run' } : null;
+      }
+      // Carosello and town runs: no published status, so judge by the lifts that serve them.
+      const hit = match(Object.entries(data.runLifts || {}).map(([k, v]) => [n(k), v]));
+      if (!hit) return null;
+      const ls = hit[1].map((r) => [r, data.lifts[r]]).filter(([, l]) => l);
+      if (!ls.length) return null;
+      const open = ls.filter(([, l]) => l.open).map(([r]) => r);
+      return { open: open.length > 0, derived: true, via: open.length ? open : ls.map(([r]) => r), kind: 'run' };
     }
     return null;
   }
@@ -47,12 +57,9 @@ export function createStatus({ map }) {
     for (const f of all) {
       const p = f.properties;
       if (!f.geometry || f.geometry.type === 'Point') continue;
-      if (p.kind === 'run') {
-        const c = f.geometry.type === 'LineString' ? f.geometry.coordinates[0] : f.geometry.coordinates?.[0]?.[0];
-        if (!c || c[0] < MOTTOLINO_LON) continue;
-      }
-      const s = forFeature(p);
-      if (s && !s.open) closed.push({ type: 'Feature', properties: { stale }, geometry: f.geometry.type === 'Polygon' ? { type: 'LineString', coordinates: f.geometry.coordinates[0] } : f.geometry });
+      const c = f.geometry.type === 'LineString' ? f.geometry.coordinates[0] : f.geometry.coordinates?.[0]?.[0];
+      const s = forFeature({ ...p, _lon: c?.[0] });
+      if (s && !s.open) closed.push({ type: 'Feature', properties: { stale: stale || !!s.derived }, geometry: f.geometry.type === 'Polygon' ? { type: 'LineString', coordinates: f.geometry.coordinates[0] } : f.geometry });
     }
     map.getSource('status').setData({ type: 'FeatureCollection', features: closed });
   }
@@ -69,8 +76,10 @@ export function createStatus({ map }) {
     if (!data) return '';
     if (p.kind === 'run') {
       const s = forFeature(p);
-      if (!s) return 'Live status: only lifts and Mottolino-side runs are published. Check this run on the piste board.';
-      return `${s.open ? '🟢 Open' : '🔴 Closed'}${fresh() ? ` · as of ${time()}` : ` · last known ${time()}, may be out of date`}`;
+      if (!s) return 'No live status for this run. Check the piste board.';
+      const when = fresh() ? ` · as of ${time()}` : ` · last known ${time()}, may be out of date`;
+      if (s.derived) return `${s.open ? `🟢 Probably open: lift ${s.via.join(' / ')} is running` : `🔴 Probably closed: lift ${s.via.join(' / ')} closed`}${when}`;
+      return `${s.open ? '🟢 Open' : '🔴 Closed'}${when}`;
     }
     const s = forFeature(p);
     if (!s) return '';
@@ -91,5 +100,6 @@ export function createStatus({ map }) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   window.addEventListener('online', load);
 
-  return { line, summary, apply, load };
+  const area = (k) => data?.areas?.[k] || null;
+  return { line, summary, apply, load, area, time, fresh };
 }

@@ -248,6 +248,7 @@ const poi = createPoi({
 const liveStatus = createStatus({ map });
 const statusLine = $('#lv-status-line');
 poi.setSummary(() => liveStatus.summary());
+poi.setArea((k) => liveStatus.area(k));
 geolocate.on('geolocate', (e) => poi.setPosition([e.coords.longitude, e.coords.latitude]));
 $('#btn-near').addEventListener('click', () => {
   if (!$('#sheet-info').hidden && $('#info-body .lv')) { info.close(); return; }
@@ -333,7 +334,8 @@ map.on('click', (e) => {
     const f = hit.properties.kind === 'run' ? pistes.trail(hit.properties.fid) : pistes.get(hit.properties.fid);
     if (f) {
       showInfo(); info.show(f);
-      const txt = liveStatus.line(f.properties);
+      const g = f.geometry, c0 = g.type === 'LineString' ? g.coordinates[0] : g.type === 'MultiLineString' ? g.coordinates[0][0] : g.coordinates?.[0]?.[0];
+      const txt = liveStatus.line({ ...f.properties, _lon: c0?.[0] });
       statusLine.textContent = txt;
       statusLine.hidden = !txt;
       return;
